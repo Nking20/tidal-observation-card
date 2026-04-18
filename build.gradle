@@ -1,0 +1,89 @@
+plugins {
+    // Apply the Java plugin.  We don't use the java-library plugin because our mod is an application rather than a library.
+    id 'java'
+    // Apply the NeoForge mod development plugin.  This plugin sets up mappings, run configurations and tasks.
+    id 'net.neoforged.moddev' version '2.0.123'
+}
+
+// Configure the Java toolchain to use the version defined in gradle.properties.  The NeoForge 1.21.x
+// toolchain requires Java 21, so gradle.properties defines `java_version=21`.
+java.toolchain.languageVersion = JavaLanguageVersion.of(Integer.parseInt(project.java_version))
+
+// Version and group are taken from gradle.properties.  The group corresponds to the
+// package namespace of your mod (e.g. `com.example`).
+version = project.mod_version
+group = project.mod_group_id
+
+// Configure NeoForge settings. These read versions and mappings from gradle.properties.
+neoForge {
+    // Set the NeoForge version. This must correspond to the target Minecraft version.
+    version = project.neo_version
+    // Configure parchment mappings. These are optional but improve decompiled names.
+    // parchment {
+    //     mappingsVersion = project.parchment_mappings_version
+    //     minecraftVersion = project.parchment_minecraft_version
+    // }
+    // Define run configurations for development. These allow launching a client or server from Gradle.
+    runs {
+        client {
+            client()
+            // Enable test namespaces if necessary
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+        server {
+            server()
+            programArgument '--nogui'
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+    }
+    // Bind this source set to our mod id. This is required by NeoForge to locate our classes.
+    mods {
+        "${project.mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+    }
+}
+
+// Set base archive name to mod id for cleaner jar names
+base {
+    archivesName = project.mod_id
+}
+
+tasks.withType(Jar).configureEach {
+    archiveFileName = "${project.mod_id}${project.mod_version}neoforge${project.minecraft_version}.jar"
+}
+
+// Include generated resources (not used in this project but kept for completeness)
+sourceSets.main.resources {
+    srcDir('src/generated/resources')
+}
+
+// Declare repositories used to resolve both plugins and regular dependencies.  The NeoForge
+// plugin and artifacts are hosted on the NeoForged Maven.  We also include Maven Central
+// for any general purpose dependencies.
+repositories {
+    mavenLocal()
+    maven { url = 'https://maven.neoforged.net/releases' }
+    mavenCentral()
+}
+var replaceProperties = [
+        minecraft_version      : minecraft_version,
+        minecraft_version_range: minecraft_version_range,
+        neo_version            : neo_version,
+        neo_version_range      : neo_version_range,
+        loader_version_range   : loader_version_range,
+        mod_id                 : mod_id,
+        mod_name               : mod_name,
+        mod_license            : mod_license,
+        mod_version            : mod_version,
+        mod_authors            : mod_authors,
+        mod_description        : mod_description
+]
+
+processResources {
+    filteringCharset = 'UTF-8'
+    inputs.properties replaceProperties
+    filesMatching(['META-INF/neoforge.mods.toml', 'pack.mcmeta']) {
+        expand replaceProperties
+    }
+}

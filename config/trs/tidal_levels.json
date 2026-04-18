@@ -1,0 +1,11 @@
+{
+  "refresh_hour": 7,
+  "refresh_minute": 0,
+  "levels": {
+    "1": { "observe_currency": "minecraft:emerald", "observe_cost": 1, "redeem_currency": "minecraft:emerald" },
+    "2": { "observe_currency": "minecraft:emerald", "observe_cost": 3, "redeem_currency": "minecraft:emerald" },
+    "3": { "observe_currency": "minecraft:emerald", "observe_cost": 7, "redeem_currency": "minecraft:emerald" },
+    "4": { "observe_currency": "minecraft:diamond", "observe_cost": 1, "redeem_currency": "minecraft:diamond" },
+    "5": { "observe_currency": "minecraft:diamond", "observe_cost": 3, "redeem_currency": "minecraft:diamond" }
+  }
+}

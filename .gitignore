@@ -1,0 +1,11 @@
+.gradle/
+.idea/
+.vscode/
+build/
+run/
+logs/
+out/
+*.iml
+compile_log.txt
+tasks.txt
+v28_notes.txt

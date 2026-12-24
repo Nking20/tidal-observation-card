@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "trs:item/observe_voucher_base",
+    "layer1": "trs:item/observe_voucher_overlay"
+  }
+}

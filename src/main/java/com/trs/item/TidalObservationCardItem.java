@@ -38,10 +38,10 @@ public class TidalObservationCardItem extends Item {
 
         PlayerTidalData data = NetworkHandler.getOrCreateData(sp);
         if (player.isShiftKeyDown()) {
-            if (data.manualRefreshEnabled) {
+            if (data.manualRefreshEnabled && sp.hasPermissions(2)) {
                 if (TidalManager.forceRefresh(sp, data)) {
                     NetworkHandler.savePlayerData(sp, data);
-                    PacketDistributor.sendToPlayer(sp, new com.trs.network.CloseScreenPayload());
+                    NetworkHandler.invalidateCardView(sp);
                     NetworkHandler.sendForcedRefreshMessage(sp);
                 }
                 return InteractionResultHolder.sidedSuccess(held, false);

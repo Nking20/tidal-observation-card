@@ -1,9 +1,15 @@
 package com.trs.config;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import com.google.gson.internal.Streams;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
 
 import java.io.IOException;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,7 +19,37 @@ import java.nio.file.Path;
  * This is intentionally limited to the features needed by the mod's config files.
  */
 public final class ConfigJson5 {
+    private static final Gson PRETTY_JSON = new GsonBuilder().setPrettyPrinting()
+            .disableHtmlEscaping().serializeNulls().create();
+
     private ConfigJson5() {}
+
+    /** Keep existing JSON5 files authoritative. Use JSON when creating a new config. */
+    public static Path configPath(Path directory, String baseName) {
+        Path json5 = directory.resolve(baseName + ".json5");
+        return Files.exists(json5) ? json5 : directory.resolve(baseName + ".json");
+    }
+
+    static boolean isJsonFile(Path path) {
+        return path.getFileName().toString().endsWith(".json");
+    }
+
+    static String formatDefault(Path path, String template) {
+        return isJsonFile(path) ? formatJson(JsonParser.parseString(toStrictJson(template))) : template;
+    }
+
+    static String normalizeEditedFile(Path path, String raw) throws IOException {
+        if (!isJsonFile(path)) return raw;
+        try (JsonReader reader = new JsonReader(new StringReader(raw))) {
+            JsonElement parsed = Streams.parse(reader);
+            if (reader.peek() != JsonToken.END_DOCUMENT) throw new IllegalArgumentException("Expected one JSON document");
+            return formatJson(parsed);
+        }
+    }
+
+    static String formatJson(JsonElement root) {
+        return PRETTY_JSON.toJson(root) + System.lineSeparator();
+    }
 
     public static JsonElement parse(Path path) throws IOException {
         String raw = Files.readString(path, StandardCharsets.UTF_8);

@@ -1,2 +1,41 @@
-# tidal-observation-card
-A daily card-based decision mod for NeoForge 1.21.1.
+# 潮汐观测卡（TRS）
+
+适用于 Minecraft 1.21.1 + NeoForge 的日常风险决策模组。
+
+## 主要玩法
+
+- 每日刷新潮汐观测卡：先支付观测成本，再决定兑换或放弃。
+- 潮汐轮转：积累潮汐值，通过锁定、刷新与结算调整奖励。
+- 可视化奖励池编辑器：在游戏内维护奖励条目，并支持配置检查与重载。
+
+## 安装与升级
+
+- Minecraft：1.21.1
+- 模组加载器：NeoForge 21.1.60 或更高的兼容版本
+- Java：21
+- 客户端和服务端都必须安装相同版本的TRS；1.0.24客户端不能连接1.0.28服务端。
+- 从1.0.24升级时建议先备份世界与 `config/trs`，原有物品注册ID和玩家卡牌数据会继续保留。
+
+## 管理指令
+
+- `/trs reload`：重载并同步配置。
+- `/trs doctor`：检查配置问题。
+- `/trs config`：打开可视化奖励池编辑器。
+
+新安装会在 `config/trs` 生成 `trsset.json`、`tidal_levels.json`、`tidal_pools.json` 和 `tidal_spin.json`。
+已有的 `.json5` 文件可继续使用。同名文件同时存在时，优先读取 `.json5`，局内编辑也会写回正在使用的文件。
+
+### 界面反馈配置
+
+在 `trsset.json` 或目前使用的 `trsset.json5` 根对象中添加或修改 `feedback`，然后执行 `/trs reload`。
+
+| 字段 | 默认值 | 含义 |
+|---|---:|---|
+| `sound_volume` | 1.0 | TRS 观测界面音量倍率，范围 0～1，0 为静音 |
+| `spin_duration_ms` | 1050 | 轮转符号滚动总时长，范围 0～4000 毫秒，0 为直接显示结果 |
+| `draw_result_hold_ms` | 2200 | 开奖滚动结束后展示结果的时长，范围 0～5000 毫秒 |
+| `micro_animations` | true | 卡面和按钮缓动、悬停物品缩放、玉环高亮过渡 |
+
+`/trs config` 默认打开可视化奖励池，点击「其他配置」可通过表单调整通用设置、等级费用、轮转规则和放弃补偿。组内较多的选项可滚动查看。保存成功即生效，保存前会检查文件版本。对旧 `.json5` 保存表单时，文件保留原扩展名和数据项，格式会统一成 JSON，注释会移除。刷新时刻请使用 `trsset` 的 `refresh`，`tidal_levels` 中的旧时刻字段仅为兼容保留。
+
+本项目采用 All Rights Reserved 许可。

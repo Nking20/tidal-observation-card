@@ -56,13 +56,18 @@ if defined JAVA_HOME (
 )
 
 rem Verify that Java is available
-where /Q "%JAVA_CMD%"
-if errorlevel 1 (
+if /I "%JAVA_CMD%"=="java" (
+  where /Q java
+  if errorlevel 1 (
+    echo ERROR: Java executable not found.  Please set JAVA_HOME or ensure 'java' is in your PATH.
+    exit /b 1
+  )
+) else if not exist "%JAVA_CMD%" (
   echo ERROR: Java executable not found.  Please set JAVA_HOME or ensure 'java' is in your PATH.
   exit /b 1
 )
 
 rem Launch the Gradle wrapper
-"%JAVA_CMD%" -Dorg.gradle.appname=gradlew -jar "%WRAPPER_JAR%" %*
+"%JAVA_CMD%" -Dorg.gradle.appname=gradlew -cp "%WRAPPER_JAR%" org.gradle.wrapper.GradleWrapperMain %*
 
 endlocal

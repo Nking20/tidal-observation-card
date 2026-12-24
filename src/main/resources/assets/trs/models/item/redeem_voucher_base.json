@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "trs:item/redeem_voucher_base",
+    "layer1": "trs:item/redeem_voucher_overlay"
+  }
+}

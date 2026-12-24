@@ -9,6 +9,10 @@ plugins {
 // toolchain requires Java 21, so gradle.properties defines `java_version=21`.
 java.toolchain.languageVersion = JavaLanguageVersion.of(Integer.parseInt(project.java_version))
 
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
 // Version and group are taken from gradle.properties.  The group corresponds to the
 // package namespace of your mod (e.g. `com.example`).
 version = project.mod_version
@@ -18,6 +22,7 @@ group = project.mod_group_id
 neoForge {
     // Set the NeoForge version. This must correspond to the target Minecraft version.
     version = project.neo_version
+    addModdingDependenciesTo(sourceSets.test)
     // Configure parchment mappings. These are optional but improve decompiled names.
     // parchment {
     //     mappingsVersion = project.parchment_mappings_version
@@ -65,7 +70,38 @@ repositories {
     mavenLocal()
     maven { url = 'https://maven.neoforged.net/releases' }
     mavenCentral()
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content {
+            includeModule('maven.modrinth', 'ae2')
+            includeModule('maven.modrinth', 'guideme')
+            includeModule('maven.modrinth', 'refined-storage')
+        }
+    }
+    maven {
+        url = 'https://maven.blamejared.com'
+        content { includeGroup('mezz.jei') }
+    }
 }
+
+dependencies {
+    compileOnly 'maven.modrinth:ae2:19.2.20'
+    compileOnly 'maven.modrinth:refined-storage:2.0.9'
+    compileOnly 'mezz.jei:jei-1.21.1-common-api:19.25.0.322'
+    if (providers.gradleProperty('trsCompatRuntime').isPresent()) {
+        localRuntime 'maven.modrinth:ae2:19.2.20'
+        localRuntime 'maven.modrinth:guideme:21.1.22'
+        localRuntime 'maven.modrinth:refined-storage:2.0.9'
+        localRuntime 'mezz.jei:jei-1.21.1-neoforge:19.25.0.322'
+    }
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.0'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.0'
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+}
+
 var replaceProperties = [
         minecraft_version      : minecraft_version,
         minecraft_version_range: minecraft_version_range,

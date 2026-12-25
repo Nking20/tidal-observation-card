@@ -27,7 +27,9 @@ minecraft {
         configureEach {
             workingDirectory project.file('run')
             property 'forge.logging.console.level', 'info'
-            property 'forge.enabledGameTestNamespaces', providers.gradleProperty('trsRestartProbe').isPresent() ? 'trs,trs_restart' : mod_id
+            property 'forge.enabledGameTestNamespaces', ([mod_id] +
+                    (providers.gradleProperty('trsRestartProbe').isPresent() ? ['trs_restart'] : []) +
+                    (providers.gradleProperty('trsCompatRuntime').isPresent() ? ['trs_compat'] : [])).join(',')
             mods {
                 "${mod_id}" { source sourceSets.main }
             }
@@ -37,6 +39,25 @@ minecraft {
         gameTestServer {
             workingDirectory project.file('run-gametest')
             mods { "${mod_id}" { source sourceSets.gametest } }
+        }
+    }
+}
+
+
+// Production mods ship SRG-named Mixin refmaps. ForgeGradle's dev JVM uses
+// official/Mojmap class members, so optional runtime mods need the generated
+// SRG-to-Mojmap reference map. This affects dev runs only, never the shipped JAR.
+if (providers.gradleProperty('trsCompatRuntime').isPresent()) {
+    afterEvaluate {
+        def srgToMcp = tasks.named('createSrgToMcp').get()
+        def mappingFile = srgToMcp.outputs.files.singleFile.absolutePath
+        minecraft.runs.each { run ->
+            run.property 'net.minecraftforge.gradle.GradleStart.srg.srg-mcp', mappingFile
+            run.property 'mixin.env.remapRefMap', 'true'
+            run.property 'mixin.env.refMapRemappingFile', mappingFile
+        }
+        tasks.matching { it.name in ['runClient', 'runServer', 'runGameTestServer'] }.configureEach {
+            dependsOn srgToMcp
         }
     }
 }

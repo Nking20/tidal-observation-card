@@ -65,6 +65,7 @@ public final class NetworkHandler {
     private static final Map<UUID, PlayerTidalData> runtimeData = new HashMap<>();
     private static final Map<UUID, CardView> cardViews = new HashMap<>();
     private static final Map<UUID, String> sentConfigVersions = new HashMap<>();
+    private static final Map<UUID, ActionBarQueue<Component>> actionBarQueues = new HashMap<>();
     private static final ClientPayloadBridge CLIENT_PAYLOAD_BRIDGE = createClientPayloadBridge();
 
     private NetworkHandler() {}
@@ -482,7 +483,7 @@ public final class NetworkHandler {
         if (!playerHasObservationCard(player)) {
             invalidateCardView(player);
             if (action == 0) {
-                player.displayClientMessage(Component.translatable("message.trs.observation_card_required"), true);
+                showActionBar(player, Component.translatable("message.trs.observation_card_required"));
             }
             return;
         }
@@ -586,6 +587,7 @@ public final class NetworkHandler {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         UUID id = player.getUUID();
         configUploads.remove(id);
+        actionBarQueues.remove(id);
         PlayerTidalData data = runtimeData.get(id);
         try {
             if (data != null && data.spinSession != null) TidalSpinHandler.settleSpinSession(player, data.spinSession);
@@ -608,6 +610,7 @@ public final class NetworkHandler {
         if (event.getEntity() instanceof ServerPlayer replacement) {
             cardViews.remove(replacement.getUUID());
             configUploads.remove(replacement.getUUID());
+            actionBarQueues.remove(replacement.getUUID());
             PlayerTidalData cached = runtimeData.get(replacement.getUUID());
             if (cached != null) savePlayerData(replacement, cached);
         }
@@ -615,6 +618,7 @@ public final class NetworkHandler {
 
     public static void onServerStopping(ServerStoppingEvent event) {
         configUploads.clear();
+        actionBarQueues.clear();
         try {
             for (ServerPlayer player : event.getServer().getPlayerList().getPlayers()) {
                 try {
@@ -641,6 +645,7 @@ public final class NetworkHandler {
 
     public static void onServerStopped(ServerStoppedEvent event) {
         configUploads.clear();
+        actionBarQueues.clear();
         runtimeData.clear();
         cardViews.clear();
         sentConfigVersions.clear();
@@ -740,6 +745,7 @@ public final class NetworkHandler {
         if (!(event.player instanceof ServerPlayer player)) {
             return;
         }
+        tickActionBar(player);
         ConfigUpload upload = configUploads.get(player.getUUID());
         if (upload != null && (upload.expired() || !player.hasPermissions(2))) {
             configUploads.remove(player.getUUID());
@@ -765,16 +771,32 @@ public final class NetworkHandler {
         if (RewardDelivery.retryPending(player, data)) checkpointPlayerData(player, data);
     }
 
+    /** Server-authoritative action-bar feedback shared by TRS's short messages. */
+    public static void showActionBar(ServerPlayer player, Component message) {
+        if (!isConnected(player)) return;
+        actionBarQueues.computeIfAbsent(player.getUUID(), ignored -> new ActionBarQueue<>()).offer(message);
+        tickActionBar(player);
+    }
+
+    private static void tickActionBar(ServerPlayer player) {
+        ActionBarQueue<Component> queue = actionBarQueues.get(player.getUUID());
+        if (queue == null) return;
+        long tick = player.tickCount;
+        Component next = queue.poll(tick);
+        if (next != null && isConnected(player)) player.displayClientMessage(next, true);
+        if (queue.isIdle(tick)) actionBarQueues.remove(player.getUUID());
+    }
+
     private static void sendDailyRefreshMessage(ServerPlayer player) {
         if (TrsSetConfig.enableDailyRefreshMessage()) {
-            player.sendSystemMessage(Component.translatable("message.trs.refresh.daily"));
+            showActionBar(player, Component.translatable("message.trs.refresh.daily"));
         }
     }
 
     public static void sendForcedRefreshMessage(ServerPlayer player) {
         if (TrsSetConfig.enableForcedRefreshMessage()
                 && (TrsSetConfig.broadcastWithoutCard() || playerHasObservationCard(player))) {
-            player.sendSystemMessage(Component.translatable("message.trs.refresh.manual_test"));
+            showActionBar(player, Component.translatable("message.trs.refresh.manual_test"));
         }
     }
 

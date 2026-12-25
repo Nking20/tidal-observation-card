@@ -60,14 +60,14 @@ public class TidalVoucherItem extends Item {
         }
         int added = NetworkHandler.redeemLegacySpinVoucher(serverPlayer);
         if (added <= 0) {
-            serverPlayer.displayClientMessage(Component.translatable("message.trs.spin_voucher.full"), true);
+            NetworkHandler.showActionBar(serverPlayer, Component.translatable("message.trs.spin_voucher.full"));
             return InteractionResultHolder.fail(held);
         }
         if (!serverPlayer.getAbilities().instabuild) {
             held.shrink(1);
         }
         serverPlayer.awardStat(Stats.ITEM_USED.get(this));
-        serverPlayer.displayClientMessage(Component.translatable("message.trs.spin_voucher.converted", added), true);
+        NetworkHandler.showActionBar(serverPlayer, Component.translatable("message.trs.spin_voucher.converted", added));
         return InteractionResultHolder.sidedSuccess(held, false);
     }
 }

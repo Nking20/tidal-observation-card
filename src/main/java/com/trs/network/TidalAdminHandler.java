@@ -368,7 +368,15 @@ final class TidalAdminHandler {
         TidalManager.forceRefresh(player, data);
         savePlayerData(player, data);
         invalidateCardView(player);
-        source.sendSuccess(() -> Component.translatable("command.trs.refresh_success", player.getGameProfile().getName()), true);
+        if (source.getEntity() == player) {
+            NetworkHandler.showActionBar(player, Component.translatable("message.trs.refresh.forced"));
+        } else {
+            source.sendSuccess(() -> Component.translatable("command.trs.refresh_success", player.getGameProfile().getName()), false);
+            if (TrsSetConfig.enableForcedRefreshMessage()
+                    && (TrsSetConfig.broadcastWithoutCard() || NetworkHandler.playerHasObservationCard(player))) {
+                NetworkHandler.showActionBar(player, Component.translatable("message.trs.refresh.forced"));
+            }
+        }
         return 1;
     }
 

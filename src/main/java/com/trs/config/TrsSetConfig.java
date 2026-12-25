@@ -952,10 +952,10 @@ public final class TrsSetConfig {
                   },
                 
                   \"broadcast\": {
-                    // Whether scheduled refreshes send a chat message.
+                    // Whether scheduled refreshes show an action-bar message.
                     \"enable_daily_refresh_message\": true,
                 
-                    // Whether forced/debug refreshes send a chat message.
+                    // Whether forced/debug refreshes show an action-bar message.
                     \"enable_forced_refresh_message\": true,
                 
                     // Whether players without a Tidal Observation Card still receive refresh messages.

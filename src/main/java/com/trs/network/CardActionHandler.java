@@ -78,7 +78,7 @@ final class CardActionHandler {
         try {
             levelCfg = TidalLevelsConfig.getLevel(card.previewLevel);
         } catch (Exception ex) {
-            player.sendSystemMessage(Component.translatable("message.trs.config_error"));
+            NetworkHandler.showActionBar(player, Component.translatable("message.trs.config_error"));
             return;
         }
         int cost = levelCfg.observeCost;
@@ -101,7 +101,7 @@ final class CardActionHandler {
 
     static void handleBatchObservation(ServerPlayer player, PlayerTidalData data, int pageStart, int level) {
         if (!TrsSetConfig.isRandomSingleObserveMode() && !TrsSetConfig.isBlindLevelObserveMode() && !TrsSetConfig.isVisibleLevel(level)) {
-            player.sendSystemMessage(Component.translatable("message.trs.batch_invalid_level"));
+            NetworkHandler.showActionBar(player, Component.translatable("message.trs.batch_invalid_level"));
             return;
         }
         int cardsPerPage = TrsSetConfig.getCardsPerPage();
@@ -114,7 +114,7 @@ final class CardActionHandler {
             }
         }
         if (targets.isEmpty()) {
-            player.sendSystemMessage(Component.translatable("message.trs.batch_no_cards"));
+            NetworkHandler.showActionBar(player, Component.translatable("message.trs.batch_no_cards"));
             return;
         }
 
@@ -153,7 +153,7 @@ final class CardActionHandler {
             sendCardUpdate(player, observation.index(), card);
         }
         if (paymentFailed) {
-            player.sendSystemMessage(Component.translatable("message.trs.batch_payment_failed", completed.size()));
+            NetworkHandler.showActionBar(player, Component.translatable("message.trs.batch_payment_failed", completed.size()));
         }
     }
 
@@ -166,7 +166,7 @@ final class CardActionHandler {
                 : TidalLevelsConfig.getLevel(card.revealedLevel).redeemCurrency;
         int price = card.buyPrice;
         if (!canGrantReward(card, player)) {
-            player.sendSystemMessage(Component.translatable("message.trs.reward_unavailable"));
+            NetworkHandler.showActionBar(player, Component.translatable("message.trs.reward_unavailable"));
             return;
         }
         List<PreparedObservation> extraReveals = prepareExtraReveals(player, data, index, card);
@@ -183,7 +183,7 @@ final class CardActionHandler {
         }
         try (payment) {
             if (!grantReward(player, data, card, extraReveals)) {
-                player.sendSystemMessage(Component.translatable("message.trs.reward_unavailable"));
+                NetworkHandler.showActionBar(player, Component.translatable("message.trs.reward_unavailable"));
                 payment.close();
                 checkpointPlayerData(player, data);
                 return;
@@ -236,11 +236,11 @@ final class CardActionHandler {
         if (!comp.isEmpty() && RewardDelivery.retryPending(player, data)) checkpointPlayerData(player, data);
         TidalAnalytics.recordAbandon(player, index, card.revealedLevel, comp, comp.getCount());
         sendCardUpdate(player, index, card);
-        NetworkHandler.sendToPlayer(player,
-                new TidalActionResultPayload(index, TidalActionResultPayload.ABANDON_COMPLETE));
-        if (!comp.isEmpty()) {
-            player.sendSystemMessage(Component.translatable("message.trs.abandon_compensation", comp.getHoverName(), comp.getCount()));
-        }
+        // The ordinary ACTION_COMPLETE acknowledgement already unlocks the UI.
+        // Report the exact server-selected compensation once, including rewards queued for a full inventory.
+        NetworkHandler.showActionBar(player, comp.isEmpty()
+                ? Component.translatable("screen.trs.hint_abandoned_result")
+                : Component.translatable("message.trs.abandon_compensation", comp.getHoverName(), comp.getCount()));
     }
 
     static void handlePreserve(ServerPlayer player, PlayerTidalData data, int index) {
@@ -248,13 +248,13 @@ final class CardActionHandler {
         CardData card = data.cards[index];
         if (card.state != CardData.State.WHITE || card.revealedLevel <= 0 || card.preserved) return;
         if (preserveRemaining(data) <= 0) {
-            player.sendSystemMessage(Component.translatable("message.trs.preserve_no_uses"));
+            NetworkHandler.showActionBar(player, Component.translatable("message.trs.preserve_no_uses"));
             return;
         }
         int cost = TrsSetConfig.getPreserveCost(card.revealedLevel);
         boolean creativeBypass = player.getAbilities().instabuild;
         if (!creativeBypass && data.tideValue < cost) {
-            player.sendSystemMessage(Component.translatable("message.trs.preserve_not_enough_tide", cost));
+            NetworkHandler.showActionBar(player, Component.translatable("message.trs.preserve_not_enough_tide", cost));
             return;
         }
         if (!creativeBypass) {
@@ -287,7 +287,7 @@ final class CardActionHandler {
                     TidalLevelsConfig.getLevel(level).redeemCurrency);
         } catch (RuntimeException ex) {
             LOGGER.error("Cannot prepare TRS reward for level {}", level, ex);
-            player.sendSystemMessage(Component.translatable("message.trs.config_error"));
+            NetworkHandler.showActionBar(player, Component.translatable("message.trs.config_error"));
             return null;
         }
     }
@@ -473,7 +473,7 @@ final class CardActionHandler {
         else data.nextPassiveAttemptTick = tick + 20L * 60L;
         savePlayerData(player, data);
         if (revealed > 0) {
-            player.displayClientMessage(Component.translatable("message.trs.passive_observe", revealed), true);
+            NetworkHandler.showActionBar(player, Component.translatable("message.trs.passive_observe", revealed));
         }
     }
 

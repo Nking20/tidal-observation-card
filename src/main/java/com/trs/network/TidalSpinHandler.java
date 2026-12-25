@@ -39,7 +39,7 @@ final class TidalSpinHandler {
         }
         if (!TidalSpinConfig.enabled() || mode < 1 || mode > 3) return;
         if (!TidalSpinConfig.canStartMode(mode, data.tideValue)) {
-            player.sendSystemMessage(Component.translatable("message.trs.spin_not_enough_progress"));
+            NetworkHandler.showActionBar(player, Component.translatable("message.trs.spin_not_enough_progress"));
             return;
         }
         boolean bypass = player.getAbilities().instabuild && TidalSpinConfig.creativeFreeEntry();

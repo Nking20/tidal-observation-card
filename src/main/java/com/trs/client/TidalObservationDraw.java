@@ -28,7 +28,12 @@ final class TidalObservationDraw {
     private static final int DRAW_OVERLAY_WIDTH = 620;
     private static final int DRAW_OVERLAY_HEIGHT = 380;
     private static final float DRAW_ITEM_SCALE = 1.5F;
-    private static final ResourceLocation PRISMARINE_SHARD_ID = new ResourceLocation("minecraft", "prismarine_shard");
+    // A jade-and-gold bookmark pointer rasterized in overlay pixels. The odd width
+    // places the final one-pixel tip at exactly the selected tile's horizontal center.
+    private static final int[] DRAW_POINTER_HALF_WIDTHS = {
+            3, 5, 6, 6, 6, 6, 6, 7, 8, 9, 9, 9,
+            8, 8, 7, 7, 6, 5, 5, 4, 3, 2, 1, 1, 0
+    };
     private static final ResourceLocation NAUTILUS_SHELL_ID = new ResourceLocation("minecraft", "nautilus_shell");
     private int drawCardIndex = -1;
     private long drawStartTime;
@@ -184,7 +189,6 @@ final class TidalObservationDraw {
         graphics.fill(overlayX + 22, stripTop, overlayX + overlayW - 22, stripBottom, 0xA00A0A0F);
         graphics.fill(overlayX + 22, stripTop, overlayX + overlayW - 22, stripTop + 1, 0x55E8D39A);
         graphics.fill(overlayX + 22, stripBottom - 1, overlayX + overlayW - 22, stripBottom, 0x44211A10);
-        renderTrialKeyPointer(graphics, centerX, stripTop - 30);
 
         graphics.enableScissor(
                 overlayOriginX + Math.round((overlayX + 22) * overlayScale),
@@ -208,6 +212,9 @@ final class TidalObservationDraw {
             owner.renderScaledItem(graphics, stack, itemX, stripY, DRAW_ITEM_SCALE);
         }
         graphics.disableScissor();
+        // The tile's outline starts at stripY - 17. Draw the marker above it,
+        // outside the scissor: the tip touches that edge without hiding the reward.
+        renderObservationPointer(graphics, centerX, stripY - 17);
 
         if (stopped) {
             ItemStack finalStack = TidalClientData.displayItem(this.pendingDrawReveal.itemTag());
@@ -226,18 +233,34 @@ final class TidalObservationDraw {
         return 1.0F - (float) Math.pow(1.0F - clamped, 4.2D);
     }
 
-    private void renderTrialKeyPointer(GuiGraphics graphics, int centerX, int y) {
-        var item = BuiltInRegistries.ITEM.get(PRISMARINE_SHARD_ID);
-        ItemStack pointer = new ItemStack(item);
-        if (pointer.isEmpty()) {
-            graphics.fill(centerX - 1, y, centerX + 1, y + 24, 0xFFE8D39A);
-            return;
+    private void renderObservationPointer(GuiGraphics graphics, int centerX, int tipY) {
+        int top = tipY - DRAW_POINTER_HALF_WIDTHS.length;
+        for (int row = 0; row < DRAW_POINTER_HALF_WIDTHS.length; row++) {
+            int radius = DRAW_POINTER_HALF_WIDTHS[row];
+            int left = centerX - radius;
+            int right = centerX + radius + 1;
+            int y = top + row;
+
+            // Bottom and right facets are darker brass; the left edge catches light.
+            int rim = row == 0 || row >= DRAW_POINTER_HALF_WIDTHS.length - 2
+                    ? 0xFFF2D79A : 0xFFB98A44;
+            graphics.fill(left, y, right, y + 1, rim);
+            if (radius > 1) {
+                graphics.fill(left, y, left + 1, y + 1, 0xFFF2D79A);
+                graphics.fill(right - 1, y, right, y + 1, 0xFF71512B);
+            }
+            if (row > 1 && radius >= 3) {
+                int jade = row < 8 ? 0xFF2D806D : row < 15 ? 0xFF348D72 : 0xFF235D51;
+                graphics.fill(left + 2, y, right - 2, y + 1, jade);
+                if (radius >= 5) {
+                    graphics.fill(left + 2, y, left + 3, y + 1, 0xFF81C6A5);
+                    graphics.fill(right - 3, y, right - 2, y + 1, 0xFF18483F);
+                }
+            }
         }
-        graphics.pose().pushPose();
-        graphics.pose().translate(centerX - 10.0F, y, 0.0F);
-        graphics.pose().scale(1.25F, 1.25F, 1.0F);
-        graphics.renderItem(pointer, 0, 0);
-        graphics.pose().popPose();
+        // Small central jade glint, confined to the straight upper stem.
+        graphics.fill(centerX - 1, top + 4, centerX + 2, top + 5, 0xFF95D6B2);
+        graphics.fill(centerX, top + 3, centerX + 1, top + 7, 0xFF95D6B2);
     }
 
     private void renderDrawSpinner(GuiGraphics graphics, int centerX, int centerY, long now, boolean stopped) {

@@ -972,69 +972,78 @@ public class TidalScreen extends Screen {
                     screenToOverlayX(mousePress.x(), getOverlayOriginX(SPIN_OVERLAY_WIDTH, scale), scale),
                     screenToOverlayY(mousePress.y(), getOverlayOriginY(SPIN_OVERLAY_HEIGHT, scale), scale));
         }
-        for (int layer = 0; layer <= orbHover.length; layer++) {
-            boolean foreground = layer == orbHover.length;
-            if (foreground) {
-                graphics.drawManaged(() -> {
-                    fillCircle(graphics, centerX, centerY, inner + 2, 0xF2121218);
-                    drawCircle(graphics, centerX, centerY, outer, GOLD_ACCENT);
-                    drawCircle(graphics, centerX, centerY, inner + 2, 0xFF4B3C25);
-                });
-            }
-            int i = foreground ? raisedSector : layer;
-            if (i < 0 || (!foreground && i == raisedSector)) continue;
-
+        // Update every petal once. Draw all jade before any captions so a raised
+        // foreground petal can never obscure a neighboring action label.
+        float[] lift = new float[4];
+        for (int i = 0; i < orbHover.length; i++) {
             int op = i < spin.orbs().length ? spin.orbs()[i] : 0;
             int cost = i < spin.orbCosts().length ? spin.orbCosts()[i] : 0;
-            boolean mirrorSelecting = spinMirrorSlot == i;
-            boolean creative = Minecraft.getInstance().player != null && Minecraft.getInstance().player.isCreative();
-            boolean disabled = !creative && cost > 0 && op != 4 && spin.points() < cost;
-            int color = mirrorSelecting ? GOLD_ACCENT : (disabled ? 0xFF424852 : 0xFF3E6F78);
-            boolean hovered = i == hoveredSector;
-            orbHover[i] = smoothSpinFeedback(orbHover[i], hovered);
-            orbPress[i] = smoothSpinFeedback(orbPress[i], hovered && i == pressedSector && !disabled
+            boolean freeInCreative = hasFreeCreativeSpinActions();
+            boolean disabled = !freeInCreative && cost > 0 && op != 4 && spin.points() < cost;
+            orbHover[i] = smoothSpinFeedback(orbHover[i], i == hoveredSector);
+            orbPress[i] = smoothSpinFeedback(orbPress[i], i == hoveredSector && i == pressedSector && !disabled
                     && !isSpinAnimationActive() && !isActionPending());
-            float highlight = mirrorSelecting ? 1.0F : orbHover[i];
-            color = lerpArgb(highlight * 0.26F, color, 0xFFE5F2F1);
-            color = lerpArgb(orbPress[i] * 0.22F, color, 0xFF121820);
-            int edge = lerpArgb(highlight, 0xFF151820, 0xFFE8D39A);
-            int labelX = centerX + switch (i) {
-                case 1 -> labelRadius;
-                case 3 -> -labelRadius;
-                default -> 0;
-            };
-            int labelY = centerY + switch (i) {
-                case 0 -> -labelRadius;
-                case 2 -> labelRadius;
-                default -> 0;
-            };
-            String label = spinOrbShortName(op);
-            boolean showCost = op != 4 && cost > 0;
-            int lineHeight = font.lineHeight;
-            int textHeight = showCost ? lineHeight * 2 + 2 : lineHeight;
             float resting = orbHover[i] - 1.0F;
-            // A small overshoot gives the jade a single rebound as it lifts.
-            float lift = microAnimations ? 1.0F + resting * resting * (2.6F * resting + 1.6F) : 0.0F;
-            float scale = microAnimations ? 1.0F + lift * 0.18F - orbPress[i] * 0.10F : 1.0F;
-            float outward = lift * 3.0F / labelRadius;
+            // Ease out past the resting value once, then settle back.
+            lift[i] = microAnimations ? Math.min(1.07F, 1.0F + resting * resting * (2.6F * resting + 1.6F)) : 0.0F;
+        }
+        for (int layer = 0; layer <= orbHover.length; layer++) {
+            boolean foreground = layer == orbHover.length;
+            int i = foreground ? raisedSector : layer;
+            if (i < 0 || (!foreground && i == raisedSector)) continue;
+            int op = i < spin.orbs().length ? spin.orbs()[i] : 0;
+            int cost = i < spin.orbCosts().length ? spin.orbCosts()[i] : 0;
+            boolean freeInCreative = hasFreeCreativeSpinActions();
+            boolean disabled = !freeInCreative && cost > 0 && op != 4 && spin.points() < cost;
+            boolean mirrorSelecting = spinMirrorSlot == i;
+            int color = mirrorSelecting ? 0xFFB4A26E : (disabled ? 0xFF4B6260 : 0xFF548B78);
+            float highlight = mirrorSelecting ? 1.0F : orbHover[i];
+            color = lerpArgb(highlight * 0.30F, color, 0xFFE5F2D7);
+            color = lerpArgb(orbPress[i] * 0.22F, color, 0xFF121820);
+            int labelX = centerX + orbDirectionX(i) * labelRadius;
+            int labelY = centerY + orbDirectionY(i) * labelRadius;
+            float outward = lift[i] * 5.0F;
+            float scale = microAnimations ? 1.0F + lift[i] * 0.13F - orbPress[i] * 0.08F : 1.0F;
             graphics.pose().pushPose();
-            graphics.pose().translate(labelX + (labelX - centerX) * outward, labelY + (labelY - centerY) * outward, 0);
+            graphics.pose().translate(labelX + orbDirectionX(i) * outward, labelY + orbDirectionY(i) * outward, 0);
             graphics.pose().scale(scale, scale, 1.0F);
             graphics.pose().translate(-labelX, -labelY, 0);
-            drawOrbSector(graphics, centerX, centerY, inner, outer, i, color, edge);
+            drawOrbSector(graphics, centerX, centerY, inner, outer, i, color, highlight);
+            graphics.pose().popPose();
+        }
+        for (int i = 0; i < orbHover.length; i++) {
+            int op = i < spin.orbs().length ? spin.orbs()[i] : 0;
+            int cost = i < spin.orbCosts().length ? spin.orbCosts()[i] : 0;
+            boolean freeInCreative = hasFreeCreativeSpinActions();
+            boolean showCost = !freeInCreative && op != 4 && cost > 0;
+            int lineHeight = font.lineHeight;
+            int textHeight = showCost ? lineHeight * 2 + 2 : lineHeight;
+            int labelX = centerX + orbDirectionX(i) * (labelRadius + Math.round(lift[i] * 5.0F));
+            int labelY = centerY + orbDirectionY(i) * (labelRadius + Math.round(lift[i] * 5.0F));
+            graphics.pose().pushPose();
             graphics.pose().translate(labelX, labelY, 0);
-            drawCenteredText(graphics, label, 0, -textHeight / 2, 0xFFE8E3D9, false);
+            // A dark offset gives contrast against even the lightest jade.
+            String label = spinOrbShortName(op);
+            drawCenteredText(graphics, label, 0, -textHeight / 2 + 1, 0xFF23342F, false);
+            drawCenteredText(graphics, label, 0, -textHeight / 2, 0xFFF7F5E8, false);
             if (showCost) {
-                String costLabel = creative ? tr("screen.trs.spin.creative") : tr("screen.trs.spin.cost_points", cost);
-                float costScale = Math.min(1.0F, (outer - inner - 6.0F) / Math.max(1, font.width(costLabel)));
-                graphics.pose().pushPose();
+                String costLabel = tr("screen.trs.spin.cost_points", cost);
+                float costScale = Math.min(1.0F, (outer - inner - 10.0F) / Math.max(1, font.width(costLabel)));
                 graphics.pose().translate(0, -textHeight / 2 + lineHeight + 2, 0);
                 graphics.pose().scale(costScale, costScale, 1.0F);
-                drawCenteredText(graphics, costLabel, 0, 0, 0xFFD6C69C, false);
-                graphics.pose().popPose();
+                drawCenteredText(graphics, costLabel, 0, 1, 0xFF23342F, false);
+                drawCenteredText(graphics, costLabel, 0, 0, 0xFFDAE8C9, false);
             }
             graphics.pose().popPose();
         }
+    }
+
+    private static int orbDirectionX(int sector) {
+        return sector == 1 ? 1 : sector == 3 ? -1 : 0;
+    }
+
+    private static int orbDirectionY(int sector) {
+        return sector == 0 ? -1 : sector == 2 ? 1 : 0;
     }
 
     private void renderSpinReturnPreview(GuiGraphics graphics, TidalSpinPayload spin, int x, int y, int w, int h) {
@@ -1050,64 +1059,53 @@ public class TidalScreen extends Screen {
         graphics.drawString(this.font, rewardText, x + 30, y + 53, TEXT_LIGHT, false);
     }
 
-    private void drawOrbSector(GuiGraphics graphics, int cx, int cy, int inner, int outer, int sector, int color, int edge) {
-        // Batch the GUI quads; otherwise each scanline and edge pixel flushes the buffer.
+    private void drawOrbSector(GuiGraphics graphics, int cx, int cy, int inner, int outer,
+                               int sector, int color, float highlight) {
+        // Each petal has a real gap, a shadow, a dark sidewall, and polished
+        // continuous inner and outer bevels. No dot outlines or crossing lines.
         graphics.drawManaged(() -> {
-            fillRingSector(graphics, cx, cy, inner, outer, sector, color);
-            drawRingSectorEdges(graphics, cx, cy, inner, outer, sector, edge);
+            fillRingSector(graphics, cx + 1, cy + 3, inner, outer, sector, 3, 0x9C111B19);
+            fillRingSector(graphics, cx, cy, inner, outer, sector, 3, 0xFF223931);
+            int cutEdge = lerpArgb(0.48F, color, 0xFFCBDDC4);
+            fillRingSector(graphics, cx, cy, inner + 1, outer - 1, sector, 4, cutEdge);
+            // Outer rim catches the light; the inner edge recedes into shadow.
+            fillRingSector(graphics, cx, cy, inner + 3, outer - 5, sector, 6,
+                    lerpArgb(0.40F, color, 0xFF253C35));
+            fillRingSector(graphics, cx, cy, inner + 7, outer - 5, sector, 6,
+                    lerpArgb(0.16F, color, 0xFFE7EED3));
+            fillRingSector(graphics, cx, cy, inner + 10, outer - 9, sector, 7, color);
+            // Broad, continuous shaded face; subtle jade luster with an upper light.
+            for (RingSectorGeometry.Span span : RingSectorGeometry.spans(inner + 10, outer - 9, sector, 7)) {
+                float daylight = 0.05F + 0.17F * (outer - span.y()) / (2.0F * outer) + highlight * 0.05F;
+                int face = lerpArgb(daylight, color, 0xFFE8F1D9);
+                graphics.fill(cx + span.x(), cy + span.y(), cx + span.x() + span.width(), cy + span.y() + 1, face);
+            }
         });
     }
 
-    private void fillRingSector(GuiGraphics graphics, int cx, int cy, int inner, int outer, int sector, int color) {
-        for (RingSectorGeometry.Span span : RingSectorGeometry.spans(inner, outer, sector)) {
+    private void fillRingSector(GuiGraphics graphics, int cx, int cy, int inner, int outer, int sector, int gap, int color) {
+        for (RingSectorGeometry.Span span : RingSectorGeometry.spans(inner, outer, sector, gap)) {
             graphics.fill(cx + span.x(), cy + span.y(), cx + span.x() + span.width(), cy + span.y() + 1, color);
         }
     }
 
-    private void drawRingSectorEdges(GuiGraphics graphics, int cx, int cy, int inner, int outer, int sector, int color) {
-        double a = Math.toRadians(sector * 90 - 135);
-        double b = Math.toRadians(sector * 90 - 45);
-        drawRadialLine(graphics, cx, cy, inner, outer, a, color);
-        drawRadialLine(graphics, cx, cy, inner, outer, b, color);
-    }
-
-    private void drawRadialLine(GuiGraphics graphics, int cx, int cy, int inner, int outer, double angle, int color) {
-        double cos = Math.cos(angle);
-        double sin = Math.sin(angle);
-        for (int r = inner; r <= outer; r++) {
-            int x = cx + (int) Math.round(cos * r);
-            int y = cy + (int) Math.round(sin * r);
-            graphics.fill(x, y, x + 1, y + 1, color);
-        }
-    }
-
-    private void fillCircle(GuiGraphics graphics, int cx, int cy, int radius, int color) {
-        for (int yy = -radius; yy <= radius; yy++) {
-            int span = (int) Math.sqrt(radius * radius - yy * yy);
-            graphics.fill(cx - span, cy + yy, cx + span + 1, cy + yy + 1, color);
-        }
-    }
-
-    private void drawCircle(GuiGraphics graphics, int cx, int cy, int radius, int color) {
-        for (int i = 0; i < 96; i++) {
-            double angle = Math.PI * 2.0D * i / 96.0D;
-            int x = cx + (int) Math.round(Math.cos(angle) * radius);
-            int y = cy + (int) Math.round(Math.sin(angle) * radius);
-            graphics.fill(x, y, x + 1, y + 1, color);
-        }
+    private static boolean hasFreeCreativeSpinActions() {
+        Player player = Minecraft.getInstance().player;
+        return player != null && player.getAbilities().instabuild && TidalSpinConfig.creativeFreeCosts();
     }
 
     private List<Component> getOrbTooltip(TidalSpinPayload spin, int slot) {
         int op = slot < spin.orbs().length ? spin.orbs()[slot] : 0;
         int cost = slot < spin.orbCosts().length ? spin.orbCosts()[slot] : 0;
-        boolean creative = Minecraft.getInstance().player != null && Minecraft.getInstance().player.isCreative();
         List<Component> lines = new ArrayList<>();
         lines.add(Component.literal(spinOrbName(spin, slot)));
-        lines.add(op == 4
-                ? Component.translatable("screen.trs.spin.orb.copy")
-                : (cost <= 0 ? Component.translatable("screen.trs.spin.tooltip_free")
-                : (creative ? Component.translatable("screen.trs.spin.creative_bypass")
-                : Component.translatable("screen.trs.spin.tooltip_cost", cost))));
+        boolean freeInCreative = hasFreeCreativeSpinActions();
+        if (op == 4) {
+            lines.add(Component.translatable("screen.trs.spin.orb.copy"));
+        } else if (!freeInCreative) {
+            lines.add(cost <= 0 ? Component.translatable("screen.trs.spin.tooltip_free")
+                    : Component.translatable("screen.trs.spin.tooltip_cost", cost));
+        }
         lines.add(Component.translatable("screen.trs.spin.orb.desc." + Math.floorMod(op, SPIN_ORB_COUNT)));
         Component range = spinOrbRangeDescription(spin, slot);
         if (range != null) {
@@ -1156,11 +1154,15 @@ public class TidalScreen extends Screen {
         boolean locked = slot >= 0 && slot < spin.locked().length && spin.locked()[slot];
         List<Component> lines = new ArrayList<>();
         lines.add(Component.translatable(locked ? "screen.trs.spin.tooltip_unlock" : "screen.trs.spin.tooltip_lock"));
-        if (!locked) {
+        boolean freeInCreative = hasFreeCreativeSpinActions();
+        if (!locked && !freeInCreative) {
             lines.add(Component.translatable("screen.trs.spin.tooltip_cost", nextLockCost(spin)));
         }
-        lines.add(Component.translatable(locked ? "screen.trs.spin.tooltip_unlock_desc" : "screen.trs.spin.tooltip_lock_desc"));
-        lines.add(Component.translatable("screen.trs.spin.creative_bypass"));
+        if (locked && freeInCreative) {
+            lines.add(Component.translatable("screen.trs.spin.tooltip_unlock_effect"));
+        } else {
+            lines.add(Component.translatable(locked ? "screen.trs.spin.tooltip_unlock_desc" : "screen.trs.spin.tooltip_lock_desc"));
+        }
         return lines;
     }
 

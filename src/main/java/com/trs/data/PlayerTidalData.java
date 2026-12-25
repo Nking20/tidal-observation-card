@@ -55,6 +55,13 @@ public class PlayerTidalData {
     private final List<RecentResult> recentResults = new ArrayList<>();
     private final List<ItemStack> pendingItems = new ArrayList<>();
     private final Map<CurrencyRef, Long> pendingRefunds = new HashMap<>();
+    private ExternalTransfer externalTransfer;
+
+    public record ExternalTransfer(CurrencyRef currency, int amount, boolean debit) {}
+
+    public ExternalTransfer externalTransfer() { return externalTransfer; }
+
+    public void setExternalTransfer(ExternalTransfer transfer) { externalTransfer = transfer; }
 
     public PlayerTidalData() {
         for (int i = 0; i < cards.length; i++) {
@@ -104,10 +111,18 @@ public class PlayerTidalData {
             CompoundTag refund = new CompoundTag();
             refund.putString("Provider", currency.providerId().toString());
             refund.putString("Currency", currency.currencyId().toString());
+            if (!currency.components().isEmpty()) refund.putString("Reference", RewardTypes.currencyTarget(currency));
             refund.putLong("Amount", amount);
             refunds.add(refund);
         });
         tag.put("PendingRefunds", refunds);
+        if (externalTransfer != null) {
+            CompoundTag transfer = new CompoundTag();
+            transfer.putString("Currency", RewardTypes.currencyTarget(externalTransfer.currency()));
+            transfer.putInt("Amount", externalTransfer.amount());
+            transfer.putBoolean("Debit", externalTransfer.debit());
+            tag.put("ExternalTransfer", transfer);
+        }
         ListTag items = new ListTag();
         for (ItemStack stack : pendingItems) {
             CompoundTag entry = new CompoundTag();
@@ -178,9 +193,16 @@ public class PlayerTidalData {
             ResourceLocation provider = ResourceLocation.tryParse(refund.getString("Provider"));
             ResourceLocation currency = ResourceLocation.tryParse(refund.getString("Currency"));
             long amount = refund.getLong("Amount");
-            if (provider != null && currency != null && amount > 0L) {
-                data.addPendingRefund(new CurrencyRef(provider, currency), amount);
-            }
+            CurrencyRef ref = refund.contains("Reference", Tag.TAG_STRING)
+                    ? RewardTypes.parseCurrencyTarget(refund.getString("Reference"))
+                    : provider == null || currency == null ? null : new CurrencyRef(provider, currency);
+            if (ref != null && amount > 0L) data.addPendingRefund(ref, amount);
+        }
+        CompoundTag transfer = tag.getCompound("ExternalTransfer");
+        CurrencyRef transferCurrency = RewardTypes.parseCurrencyTarget(transfer.getString("Currency"));
+        int transferAmount = transfer.getInt("Amount");
+        if (transferCurrency != null && transferAmount > 0) {
+            data.externalTransfer = new ExternalTransfer(transferCurrency, transferAmount, transfer.getBoolean("Debit"));
         }
         ListTag items = tag.getList("PendingItems", Tag.TAG_COMPOUND);
         for (int i = 0; i < items.size(); i++) {

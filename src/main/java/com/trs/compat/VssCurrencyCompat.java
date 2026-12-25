@@ -49,11 +49,14 @@ public final class VssCurrencyCompat {
         }
         try {
             Object result = removeMoney.invoke(null, player, amount);
-            return result instanceof Number removed ? removed.intValue() == amount
-                    : !(result instanceof Boolean success) || success;
+            if (result instanceof Number removed) {
+                if (removed.intValue() == amount) return true;
+                if (removed.intValue() == 0) return false;
+                throw new IllegalStateException("ViScriptShop only debited " + removed + " of " + amount);
+            }
+            return !(result instanceof Boolean success) || success;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            com.mojang.logging.LogUtils.getLogger().warn("ViScriptShop currency operation failed for {}", player.getUUID(), e);
-            return false;
+            throw new IllegalStateException("ViScriptShop currency debit outcome is unknown", e);
         }
     }
 
@@ -70,8 +73,7 @@ public final class VssCurrencyCompat {
             Object result = addMoney.invoke(null, player, amount);
             return !(result instanceof Boolean success) || success;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            com.mojang.logging.LogUtils.getLogger().warn("ViScriptShop currency operation failed for {}", player.getUUID(), e);
-            return false;
+            throw new IllegalStateException("ViScriptShop currency credit outcome is unknown", e);
         }
     }
 

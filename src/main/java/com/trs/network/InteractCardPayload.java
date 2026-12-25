@@ -12,6 +12,8 @@ import net.minecraft.resources.ResourceLocation;
  * and the level associated with the action (for preview and confirm actions).
  */
 public record InteractCardPayload(int cardIndex, int action, int level, long viewToken, long requestId) implements CustomPacketPayload {
+    public static final int ACTION_CLOSE = 8;
+
     public InteractCardPayload(int cardIndex, int action, int level) {
         this(cardIndex, action, level, 0, 0);
     }
@@ -24,6 +26,7 @@ public record InteractCardPayload(int cardIndex, int action, int level, long vie
             case 2, 3, 4, 7 -> accessible && level == 0;
             case 5 -> accessible && pageSize > 0 && cardIndex % pageSize == 0 && level >= 1 && level <= 5;
             case 6 -> cardIndex == -1 && level >= 1 && level <= 3;
+            case ACTION_CLOSE -> cardIndex == -1 && level == 0 && viewToken > 0 && requestId > 0;
             default -> false;
         };
     }

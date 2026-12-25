@@ -16,7 +16,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.ModList;
 
@@ -35,11 +34,11 @@ public final class Ae2ItemPayment {
                 || isTerminal(player.getOffhandItem());
     }
 
-    public static int available(ServerPlayer player, Item item) {
+    public static int available(ServerPlayer player, ItemStack item) {
         return mayPayFromTerminal(player) ? Loaded.available(player, item) : 0;
     }
 
-    static Withdrawal withdraw(ServerPlayer player, Item item, int amount) {
+    static Withdrawal withdraw(ServerPlayer player, ItemStack item, int amount) {
         return mayPayFromTerminal(player) ? Loaded.withdraw(player, item, amount) : Withdrawal.UNAVAILABLE;
     }
 
@@ -55,7 +54,7 @@ public final class Ae2ItemPayment {
 
     // The JVM only loads AE2 types after the optional mod check.
     private static final class Loaded {
-        private static int available(ServerPlayer player, Item item) {
+        private static int available(ServerPlayer player, ItemStack item) {
             AEItemKey key = AEItemKey.of(item);
             long[] maximum = {0};
             visitTerminals(player, host -> {
@@ -65,7 +64,7 @@ public final class Ae2ItemPayment {
             return (int) maximum[0];
         }
 
-        private static Withdrawal withdraw(ServerPlayer player, Item item, int amount) {
+        private static Withdrawal withdraw(ServerPlayer player, ItemStack item, int amount) {
             AEItemKey key = AEItemKey.of(item);
             WirelessTerminalMenuHost<?> host = visitTerminals(player,
                     candidate -> extract(candidate, key, amount, Actionable.SIMULATE) == amount);
@@ -110,7 +109,7 @@ public final class Ae2ItemPayment {
             }
             while (remaining > 0) {
                 int count = (int) Math.min(remaining, key.getMaxStackSize());
-                RewardDelivery.giveOrDrop(player, key.toStack(count));
+                RewardDelivery.giveOrQueue(player, key.toStack(count));
                 remaining -= count;
             }
         }

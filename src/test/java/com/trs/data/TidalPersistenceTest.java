@@ -2,6 +2,7 @@ package com.trs.data;
 
 import com.trs.config.TrsSetConfig;
 import com.trs.currency.CurrencyRef;
+import com.trs.reward.RewardTypes;
 import com.trs.reward.SpinRewardPlan;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.RegistryAccess;
@@ -33,6 +34,38 @@ class TidalPersistenceTest {
 
     private static RegistryAccess registries() {
         return RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
+    }
+
+    @Test
+    void pendingObservationPreviewIsOnlyAnOpenViewSelection() {
+        var card = new CardData();
+        card.previewLevel = 3;
+        var tag = new CompoundTag();
+        card.toTag(tag, registries());
+        assertFalse(tag.contains("Preview"));
+
+        tag.putInt("Preview", 4);
+        card.fromTag(tag, registries());
+        assertEquals(-1, card.previewLevel);
+    }
+
+    @Test
+    void componentCurrencyAndInterruptedTransferSurviveSave() {
+        var data = new PlayerTidalData();
+        var id = BuiltInRegistries.ITEM.getKey(Items.EMERALD);
+        var ref = new CurrencyRef(CurrencyRef.ITEM_PROVIDER, id, "{\"minecraft:custom_data\":{\"TRSToken\":1}}");
+        ItemStack token = ref.itemPrototype(registries());
+        assertFalse(token.isEmpty());
+        assertTrue(ref.matchesItem(token.copy(), token));
+        assertFalse(ref.matchesItem(new ItemStack(Items.EMERALD), token));
+        assertTrue(CurrencyRef.item(id).matchesItem(token, new ItemStack(Items.EMERALD)));
+        assertEquals(ref, RewardTypes.parseCurrencyTarget(RewardTypes.currencyTarget(ref)));
+        var transfer = new PlayerTidalData.ExternalTransfer(ref, 5, true);
+        data.setExternalTransfer(transfer);
+        data.addPendingRefund(ref, 2);
+        var restored = PlayerTidalData.fromTag(save(data), registries());
+        assertEquals(transfer, restored.externalTransfer());
+        assertEquals(2L, restored.getPendingRefunds().get(ref));
     }
 
     private static CompoundTag save(PlayerTidalData data) {

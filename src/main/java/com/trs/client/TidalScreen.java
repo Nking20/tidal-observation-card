@@ -1,8 +1,6 @@
 package com.trs.client;
 
-import com.mojang.math.Axis;
 import com.trs.config.TidalLevelsConfig;
-import com.trs.config.TidalPoolsConfig;
 import com.trs.config.TidalSpinConfig;
 import com.trs.config.TrsSetConfig;
 import com.trs.currency.CurrencyRef;
@@ -19,7 +17,6 @@ import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -30,18 +27,16 @@ import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 
 public class TidalScreen extends Screen {
     private static final int CARD_COLUMNS = 6;
     private static final int CARD_ROWS = 2;
     private static final int CARD_COUNT = 12;
-    private static final int MAX_CARD_COUNT = 108;
+    static final int MAX_CARD_COUNT = 108;
 
     private static final int PANEL_MARGIN_X = 14;
     private static final int PANEL_MARGIN_Y = 18;
@@ -62,19 +57,15 @@ public class TidalScreen extends Screen {
     private static final int HEADER_BG = 0xA0181C24;
     private static final int TEXT_DARK = 0xFF433729;
     private static final int TEXT_LIGHT = 0xFFE8E3D9;
-    private static final int TEXT_GLOW = 0xFFF3E3BC;
+    static final int TEXT_GLOW = 0xFFF3E3BC;
     private static final int TEXT_PAPER_ITEM = 0xFF6B5738;
     private static final int TEXT_GLOW_SHADOW = 0x6A251A11;
-    private static final int GOLD_ACCENT = 0xFFB99A63;
+    static final int GOLD_ACCENT = 0xFFB99A63;
     private static final int GRAY_BUTTON = 0xFF6C737A;
     private static final int DANGER_BUTTON = 0xFF8B4C48;
     private static final int SUCCESS_BUTTON = 0xFF557F4D;
     private static final int PRESERVE_BUTTON = 0xFF397C82;
     private static final int PRESERVE_ACCENT = 0xFF58B9C2;
-    private static final int DRAW_STRIP_COUNT = 78;
-    private static final int DRAW_TARGET_INDEX = 62;
-    private static final int DRAW_OVERLAY_WIDTH = 620;
-    private static final int DRAW_OVERLAY_HEIGHT = 380;
     private static final int OVERLAY_MARGIN = 18;
     private static final int DRAW_TOGGLE_WIDTH = 124;
     private static final int DRAW_TOGGLE_HEIGHT = 17;
@@ -93,7 +84,6 @@ public class TidalScreen extends Screen {
     private static final int SPIN_ORB_INNER_RADIUS = 34;
     private static final int SPIN_ORB_OUTER_RADIUS = 84;
     private static final float MODAL_Z = 3000.0F;
-    private static final float DRAW_ITEM_SCALE = 1.5F;
     private static boolean localObserveDrawEnabled = true;
     private static final String[] ROMAN_LEVELS = new String[]{"I", "II", "III", "IV", "V"};
     private static final int SPIN_HAND_COUNT = 7;
@@ -110,8 +100,6 @@ public class TidalScreen extends Screen {
             ResourceLocation.fromNamespaceAndPath("minecraft", "tropical_fish"),
             ResourceLocation.fromNamespaceAndPath("minecraft", "heart_of_the_sea")
     };
-    private static final ResourceLocation TRIAL_KEY_ID = ResourceLocation.fromNamespaceAndPath("minecraft", "trial_key");
-    private static final ResourceLocation NAUTILUS_SHELL_ID = ResourceLocation.fromNamespaceAndPath("minecraft", "nautilus_shell");
     private static final ResourceLocation MOON_PHASES_TEXTURE = ResourceLocation.fromNamespaceAndPath("minecraft", "textures/environment/moon_phases.png");
     private static final ResourceLocation PANEL_TEXTURE = texture("gui/tidal_panel");
     private static final ResourceLocation CARD_IDLE_TEXTURE = texture("gui/card_idle");
@@ -177,19 +165,9 @@ public class TidalScreen extends Screen {
     private final int[] lastState = new int[MAX_CARD_COUNT];
     private final int[] flipFromState = new int[MAX_CARD_COUNT];
     private final int[] flipToState = new int[MAX_CARD_COUNT];
-    private int drawCardIndex = -1;
     private long actionPendingUntilMs;
     private int actionPendingIndex;
-    private long drawStartTime;
-    private long drawFinishedAtMs;
-    private long drawLastFrameMs;
-    private int drawLastSoundSlot = -1;
-    private long drawLastSoundMs;
-    private int drawResultHoldMs;
-    private float drawSpinnerAngle;
-    private OpenScreenPayload.CardPayload pendingDrawReveal;
-    private final List<ItemStack> drawStrip = new ArrayList<>(DRAW_STRIP_COUNT);
-    private final ArrayDeque<PendingObservationDraw> pendingDrawQueue = new ArrayDeque<>();
+    private final TidalObservationDraw observationDraw = new TidalObservationDraw(this);
     private int batchLevelDisplayIndex;
     private int currentPage;
     private boolean batchConfirmOpen;
@@ -200,10 +178,10 @@ public class TidalScreen extends Screen {
     private long spinAnimStartMs;
     private int spinAnimationDurationMs;
     private int lastRollingSlot;
+    private final long viewToken = TidalClientData.getViewToken();
     private long spinLastSoundMs;
     private final boolean[] spinAnimSlots = new boolean[5];
 
-    private record PendingObservationDraw(int index, OpenScreenPayload.CardPayload card) {}
 
     public TidalScreen() {
         super(Component.translatable("screen.trs.title"));
@@ -248,7 +226,16 @@ public class TidalScreen extends Screen {
             PacketDistributor.sendToServer(new TidalSpinActionPayload(spin.cardIndex(), TidalSpinActionPayload.ACTION_SETTLE, 0));
             TidalClientData.clearSpin();
         }
+        if (!preserveStateOnNextInit) closeCardView();
         super.removed();
+    }
+
+    void closeCardView() {
+        if (viewToken != 0 && viewToken == TidalClientData.getViewToken() && Minecraft.getInstance().getConnection() != null) {
+            PacketDistributor.sendToServer(new InteractCardPayload(-1, InteractCardPayload.ACTION_CLOSE, 0,
+                    viewToken, TidalClientData.nextRequestId()));
+            TidalClientData.setViewToken(0);
+        }
     }
 
     @Override
@@ -309,7 +296,7 @@ public class TidalScreen extends Screen {
         renderingSpin = true;
         renderSpinOverlay(graphics);
         renderingSpin = false;
-        renderObservationDraw(graphics);
+        observationDraw.render(graphics, this.font);
         graphics.pose().pushPose();
         graphics.pose().translate(panelRenderX, panelRenderY, 0.0F);
         graphics.pose().scale(layoutScale, layoutScale, 1.0F);
@@ -521,7 +508,7 @@ public class TidalScreen extends Screen {
         }
         transientHeaderTip = null;
 
-        if (isObservationDrawActive() || isSpinAnimationActive()) {
+        if (observationDraw.isActive() || isSpinAnimationActive()) {
             return Component.translatable("screen.trs.hint_animating");
         }
         if (openMenuIndex >= 0) {
@@ -563,7 +550,7 @@ public class TidalScreen extends Screen {
 
     private int getOpenedCount() { return TidalClientData.getOpenedCount(); }
 
-    private int getTotalCardCount() { return Math.max(CARD_COUNT, TidalClientData.getCardCount()); }
+    int getTotalCardCount() { return Math.max(CARD_COUNT, TidalClientData.getCardCount()); }
 
     private int getPageCount() {
         return Math.max(1, (getTotalCardCount() + CARD_COUNT - 1) / CARD_COUNT);
@@ -583,7 +570,7 @@ public class TidalScreen extends Screen {
         return cardIndex >= start && cardIndex < start + CARD_COUNT;
     }
 
-    private void setTransientHeaderTip(Component tip) {
+    void setTransientHeaderTip(Component tip) {
         this.transientHeaderTip = tip;
         this.transientHeaderTipUntilMs = System.currentTimeMillis() + 2200L;
     }
@@ -593,6 +580,15 @@ public class TidalScreen extends Screen {
             if (actionPendingIndex == payload.cardIndex()) {
                 actionPendingUntilMs = 0L;
             }
+            return;
+        }
+        if (payload.result() == TidalActionResultPayload.ABANDON_COMPLETE) {
+            setTransientHeaderTip(Component.translatable("screen.trs.hint_abandoned_result"));
+            return;
+        }
+        if (payload.result() == TidalActionResultPayload.OBSERVE_NOT_ENOUGH) {
+            setTransientHeaderTip(Component.translatable("screen.trs.hint_not_enough_observe"));
+            TidalUiSounds.play("minecraft:block.decorated_pot.insert_fail", 0.32F, 1.0F);
             return;
         }
         if (payload.result() != TidalActionResultPayload.REDEEM_NOT_ENOUGH) {
@@ -618,99 +614,18 @@ public class TidalScreen extends Screen {
         actionPendingIndex = payload instanceof TidalSpinActionPayload spin ? spin.cardIndex() : -1;
         if (payload instanceof InteractCardPayload card) {
             actionPendingIndex = card.cardIndex();
-            payload = new InteractCardPayload(card.cardIndex(), card.action(), card.level(), TidalClientData.getViewToken(),
+            payload = new InteractCardPayload(card.cardIndex(), card.action(), card.level(), viewToken,
                     TidalClientData.nextRequestId());
         }
         PacketDistributor.sendToServer(payload);
     }
 
     public void startObservationDraw(int index, OpenScreenPayload.CardPayload revealCard) {
-        if (index < 0 || index >= Math.min(MAX_CARD_COUNT, getTotalCardCount()) || revealCard == null) {
-            return;
-        }
-        if (!TrsSetConfig.observeDrawEnabled() || !localObserveDrawEnabled) {
-            TidalClientData.updateCard(index, revealCard);
-            TidalUiSounds.reveal(revealCard.revealedLevel());
-            return;
-        }
-        this.pendingDrawQueue.addLast(new PendingObservationDraw(index, revealCard));
-        if (!isObservationDrawActive()) {
-            startNextObservationDraw();
-        }
+        observationDraw.start(index, revealCard, localObserveDrawEnabled);
     }
 
-    private void startNextObservationDraw() {
-        PendingObservationDraw next = this.pendingDrawQueue.pollFirst();
-        if (next == null) {
-            return;
-        }
-        this.drawCardIndex = next.index();
-        this.pendingDrawReveal = next.card();
-        this.drawStartTime = System.currentTimeMillis();
-        this.drawFinishedAtMs = 0L;
-        this.drawLastFrameMs = this.drawStartTime;
-        this.drawLastSoundSlot = -1;
-        this.drawLastSoundMs = this.drawStartTime;
-        this.drawResultHoldMs = TrsSetConfig.getFeedback().drawResultHoldMs();
-        this.drawSpinnerAngle = 0.0F;
-        this.openMenuIndex = -1;
-        buildObservationDrawStrip(this.pendingDrawReveal);
-        setTransientHeaderTip(Component.translatable("screen.trs.draw_spinning"));
-        TidalUiSounds.play("minecraft:block.enchantment_table.use", 0.21F, 0.98F);
-    }
-
-    private void finishObservationDraw() {
-        if (!isObservationDrawActive()) {
-            return;
-        }
-        int index = this.drawCardIndex;
-        OpenScreenPayload.CardPayload reveal = this.pendingDrawReveal;
-        this.drawCardIndex = -1;
-        this.drawStartTime = 0L;
-        this.pendingDrawReveal = null;
-        this.drawLastSoundSlot = -1;
-        this.drawStrip.clear();
-        if (reveal != null && index >= 0 && index < Math.min(MAX_CARD_COUNT, getTotalCardCount())) {
-            TidalClientData.updateCard(index, reveal);
-            setTransientHeaderTip(Component.translatable("screen.trs.draw_finished"));
-            if (this.drawFinishedAtMs == 0L) TidalUiSounds.reveal(reveal.revealedLevel());
-        }
-        startNextObservationDraw();
-    }
-
-    private boolean isObservationDrawActive() {
-        return this.drawCardIndex >= 0 && this.pendingDrawReveal != null;
-    }
-
-    private void flushObservationDraws() {
-        if (this.pendingDrawReveal != null && this.drawCardIndex >= 0 && this.drawCardIndex < Math.min(MAX_CARD_COUNT, getTotalCardCount())) {
-            TidalClientData.updateCard(this.drawCardIndex, this.pendingDrawReveal);
-        }
-        this.drawCardIndex = -1;
-        this.drawStartTime = 0L;
-        this.pendingDrawReveal = null;
-        while (!this.pendingDrawQueue.isEmpty()) {
-            PendingObservationDraw pending = this.pendingDrawQueue.pollFirst();
-            if (pending.index() >= 0 && pending.index() < Math.min(MAX_CARD_COUNT, getTotalCardCount())) {
-                TidalClientData.updateCard(pending.index(), pending.card());
-            }
-        }
-        this.drawStrip.clear();
-    }
-
-    private void buildObservationDrawStrip(OpenScreenPayload.CardPayload revealCard) {
-        this.drawStrip.clear();
-        Random random = new Random(System.nanoTime() ^ revealCard.itemTag().hashCode());
-        this.drawStrip.addAll(TidalPoolsConfig.sampleRewardPreviewStacks(revealCard.revealedLevel(), DRAW_STRIP_COUNT, random));
-        ItemStack finalStack = parseClientItem(revealCard.itemTag());
-        finalStack.setCount(Math.max(1, revealCard.revealedCount()));
-        while (this.drawStrip.size() < DRAW_STRIP_COUNT) {
-            this.drawStrip.add(finalStack.copy());
-        }
-        while (this.drawStrip.size() <= DRAW_TARGET_INDEX) {
-            this.drawStrip.add(finalStack.copy());
-        }
-        this.drawStrip.set(DRAW_TARGET_INDEX, finalStack);
+    void closeCardMenuForDraw() {
+        openMenuIndex = -1;
     }
 
     private void renderCard(GuiGraphics graphics, int index, OpenScreenPayload.CardPayload card, int cx, int cy, int cw, int ch) {
@@ -752,7 +667,7 @@ public class TidalScreen extends Screen {
         long now = System.currentTimeMillis();
         long flipDuration = getFlipDurationMs();
         boolean animating = start > 0 && flipDuration > 0L && now - start < flipDuration;
-        boolean active = TidalClientData.getSpin() == null && !isModalDialogOpen() && !isObservationDrawActive();
+        boolean active = TidalClientData.getSpin() == null && !isModalDialogOpen() && !observationDraw.isActive();
         boolean hovered = active && hoveredCardIndex == index && hoveredItemCardIndex != index;
         cardHover[index] = moveHighlight(cardHover[index], hovered);
         itemHover[index] = microAnimations ? moveHighlight(itemHover[index], active && hoveredItemCardIndex == index) : 0.0F;
@@ -790,7 +705,11 @@ public class TidalScreen extends Screen {
             renderBlackCard(graphics, index, state, revealedLevel, itemTag, revealedCount, cx, cy, cw, ch, hovered);
         }
         int highlight = Math.round(40.0F * cardHover[index]);
-        if (highlight > 0) drawOutline(graphics, cx, cy, cw, ch, (highlight << 24) | 0xE5C47C);
+        if (highlight > 0) {
+            int level = state == 0 ? (TrsSetConfig.isBlindLevelObserveMode() ? -1 : previewLevel) : revealedLevel;
+            int tint = level > 0 ? getLevelColor(level, "card_glow", 0xE5C47C) : 0xE5C47C;
+            drawOutline(graphics, cx, cy, cw, ch, (highlight << 24) | (tint & 0xFFFFFF));
+        }
         if (card != null && card.preserved() && state == 1) {
             drawOutline(graphics, cx + 2, cy + 2, cw - 4, ch - 4, PRESERVE_ACCENT);
         }
@@ -914,95 +833,6 @@ public class TidalScreen extends Screen {
         blitTexture(graphics, texture, cx, cy, CARD_DESIGN_WIDTH, CARD_DESIGN_HEIGHT,
                 CARD_DESIGN_WIDTH, CARD_DESIGN_HEIGHT);
 
-    }
-
-    private void renderObservationDraw(GuiGraphics graphics) {
-        if (!isObservationDrawActive()) {
-            return;
-        }
-        long now = System.currentTimeMillis();
-        long elapsed = now - this.drawStartTime;
-        long duration = Math.max(250L, TrsSetConfig.getObserveDrawDurationMs(this.pendingDrawReveal.revealedLevel()));
-        boolean stopped = elapsed >= duration;
-        if (stopped && this.drawFinishedAtMs == 0L) {
-            this.drawFinishedAtMs = now;
-            TidalUiSounds.reveal(this.pendingDrawReveal.revealedLevel());
-        }
-        if (stopped && now - this.drawFinishedAtMs >= this.drawResultHoldMs) {
-            finishObservationDraw();
-            return;
-        }
-
-        float overlayScale = getOverlayScale(DRAW_OVERLAY_WIDTH, DRAW_OVERLAY_HEIGHT);
-        int overlayOriginX = getOverlayOriginX(DRAW_OVERLAY_WIDTH, overlayScale);
-        int overlayOriginY = getOverlayOriginY(DRAW_OVERLAY_HEIGHT, overlayScale);
-        int overlayW = DRAW_OVERLAY_WIDTH;
-        int overlayH = DRAW_OVERLAY_HEIGHT;
-        int overlayX = 0;
-        int overlayY = 0;
-
-        float progress = Math.max(0.0F, Math.min(1.0F, elapsed / (float) duration));
-        float eased = drawTravelCurve(progress);
-        int centerX = overlayX + overlayW / 2;
-        int stripY = overlayY + overlayH / 2;
-        int spacing = 64;
-        float travel = DRAW_TARGET_INDEX * spacing * eased;
-        playDrawTickSound(Math.round(travel / spacing), stopped, now, progress);
-
-        graphics.pose().pushPose();
-        graphics.fill(0, 0, this.width, this.height, 0x9A000000);
-        graphics.pose().translate(overlayOriginX, overlayOriginY, 450.0F);
-        graphics.pose().scale(overlayScale, overlayScale, 1.0F);
-        graphics.fill(overlayX - 4, overlayY - 4, overlayX + overlayW + 4, overlayY + overlayH + 4, 0xEE050507);
-        graphics.fill(overlayX, overlayY, overlayX + overlayW, overlayY + overlayH, 0xF20B0B10);
-        graphics.fill(overlayX + 8, overlayY + 8, overlayX + overlayW - 8, overlayY + overlayH - 8, 0xF016141B);
-        drawOutline(graphics, overlayX, overlayY, overlayW, overlayH, 0xFF14110D);
-        drawOutline(graphics, overlayX + 8, overlayY + 8, overlayW - 16, overlayH - 16, getLevelAccent(this.pendingDrawReveal.revealedLevel()));
-        renderDrawSpinner(graphics, centerX, overlayY + 82, now, stopped);
-        if (TrsSetConfig.observeDrawSkipKeyEnabled()) {
-            drawCenteredText(graphics, tr("screen.trs.draw_skip"), centerX, overlayY + overlayH - 36, 0xFF9F9687, false);
-        }
-
-        int stripTop = stripY - 36;
-        int stripBottom = stripY + 56;
-        graphics.fill(overlayX + 22, stripTop, overlayX + overlayW - 22, stripBottom, 0xA00A0A0F);
-        graphics.fill(overlayX + 22, stripTop, overlayX + overlayW - 22, stripTop + 1, 0x55E8D39A);
-        graphics.fill(overlayX + 22, stripBottom - 1, overlayX + overlayW - 22, stripBottom, 0x44211A10);
-        renderTrialKeyPointer(graphics, centerX, stripTop - 30);
-
-        graphics.enableScissor(
-                overlayOriginX + Math.round((overlayX + 22) * overlayScale),
-                overlayOriginY + Math.round(stripTop * overlayScale),
-                overlayOriginX + Math.round((overlayX + overlayW - 22) * overlayScale),
-                overlayOriginY + Math.round(stripBottom * overlayScale));
-        for (int i = 0; i < this.drawStrip.size(); i++) {
-            ItemStack stack = this.drawStrip.get(i);
-            if (stack.isEmpty()) {
-                continue;
-            }
-            float itemX = centerX + i * spacing - travel - 12.0F;
-            if (itemX < overlayX - 48 || itemX > overlayX + overlayW + 32) {
-                continue;
-            }
-            int roundedX = Math.round(itemX);
-            int distance = Math.abs(Math.round(itemX + 12.0F) - centerX);
-            int cardColor = distance < 20 ? 0x77433222 : 0x44242830;
-            graphics.fill(roundedX - 15, stripY - 17, roundedX + 40, stripY + 45, cardColor);
-            drawOutline(graphics, roundedX - 15, stripY - 17, 55, 62, distance < 24 ? GOLD_ACCENT : 0x665A5147);
-            renderScaledItem(graphics, stack, itemX, stripY, DRAW_ITEM_SCALE);
-        }
-        graphics.disableScissor();
-
-        if (stopped) {
-            ItemStack finalStack = parseClientItem(this.pendingDrawReveal.itemTag());
-            finalStack.setCount(Math.max(1, this.pendingDrawReveal.revealedCount()));
-            String result = Component.translatable("screen.trs.draw_observed",
-                    finalStack.getHoverName().getString(), finalStack.getCount()).getString();
-            String tip = trimToWidth(Component.translatable("screen.trs.header_prefix", result).getString(), overlayW / 2);
-            graphics.drawString(this.font, tip, overlayX + 18, overlayY + 20,
-                    getHeaderColor(this.pendingDrawReveal.revealedLevel(), "text", TEXT_GLOW), false);
-        }
-        graphics.pose().popPose();
     }
 
     private void renderSpinOverlay(GuiGraphics graphics) {
@@ -1138,6 +968,7 @@ public class TidalScreen extends Screen {
         int inner = SPIN_ORB_INNER_RADIUS;
         int labelRadius = (inner + 2 + outer) / 2;
         int hoveredSector = allowTooltip ? getSpinOrbSector(mouseX, mouseY) : -1;
+        int raisedSector = microAnimations ? hoveredSector : -1;
         int pressedSector = -1;
         if (mousePress != null && mousePress.spin() == spin && !mousePress.spinDialog()) {
             float scale = getOverlayScale(SPIN_OVERLAY_WIDTH, SPIN_OVERLAY_HEIGHT);
@@ -1145,7 +976,18 @@ public class TidalScreen extends Screen {
                     screenToOverlayX(mousePress.x(), getOverlayOriginX(SPIN_OVERLAY_WIDTH, scale), scale),
                     screenToOverlayY(mousePress.y(), getOverlayOriginY(SPIN_OVERLAY_HEIGHT, scale), scale));
         }
-        for (int i = 0; i < 4; i++) {
+        for (int layer = 0; layer <= orbHover.length; layer++) {
+            boolean foreground = layer == orbHover.length;
+            if (foreground) {
+                graphics.drawManaged(() -> {
+                    fillCircle(graphics, centerX, centerY, inner + 2, 0xF2121218);
+                    drawCircle(graphics, centerX, centerY, outer, GOLD_ACCENT);
+                    drawCircle(graphics, centerX, centerY, inner + 2, 0xFF4B3C25);
+                });
+            }
+            int i = foreground ? raisedSector : layer;
+            if (i < 0 || (!foreground && i == raisedSector)) continue;
+
             int op = i < spin.orbs().length ? spin.orbs()[i] : 0;
             int cost = i < spin.orbCosts().length ? spin.orbCosts()[i] : 0;
             boolean mirrorSelecting = spinMirrorSlot == i;
@@ -1153,13 +995,13 @@ public class TidalScreen extends Screen {
             boolean disabled = !creative && cost > 0 && op != 4 && spin.points() < cost;
             int color = mirrorSelecting ? GOLD_ACCENT : (disabled ? 0xFF424852 : 0xFF3E6F78);
             boolean hovered = i == hoveredSector;
-            orbHover[i] = smoothSpinFeedback(orbHover[i], hovered || mirrorSelecting);
+            orbHover[i] = smoothSpinFeedback(orbHover[i], hovered);
             orbPress[i] = smoothSpinFeedback(orbPress[i], hovered && i == pressedSector && !disabled
                     && !isSpinAnimationActive() && !isActionPending());
-            color = FastColor.ARGB32.lerp(orbHover[i] * 0.26F, color, 0xFFE5F2F1);
+            float highlight = mirrorSelecting ? 1.0F : orbHover[i];
+            color = FastColor.ARGB32.lerp(highlight * 0.26F, color, 0xFFE5F2F1);
             color = FastColor.ARGB32.lerp(orbPress[i] * 0.22F, color, 0xFF121820);
-            int edge = FastColor.ARGB32.lerp(orbHover[i], 0xFF151820, 0xFFE8D39A);
-            drawOrbSector(graphics, centerX, centerY, inner, outer, i, color, edge);
+            int edge = FastColor.ARGB32.lerp(highlight, 0xFF151820, 0xFFE8D39A);
             int labelX = centerX + switch (i) {
                 case 1 -> labelRadius;
                 case 3 -> -labelRadius;
@@ -1174,27 +1016,29 @@ public class TidalScreen extends Screen {
             boolean showCost = op != 4 && cost > 0;
             int lineHeight = font.lineHeight;
             int textHeight = showCost ? lineHeight * 2 + 2 : lineHeight;
-            float labelScale = microAnimations ? 1.0F + orbHover[i] * 0.06F - orbPress[i] * 0.12F : 1.0F;
+            float resting = orbHover[i] - 1.0F;
+            // A small overshoot gives the jade a single rebound as it lifts.
+            float lift = microAnimations ? 1.0F + resting * resting * (2.6F * resting + 1.6F) : 0.0F;
+            float scale = microAnimations ? 1.0F + lift * 0.18F - orbPress[i] * 0.10F : 1.0F;
+            float outward = lift * 3.0F / labelRadius;
             graphics.pose().pushPose();
+            graphics.pose().translate(labelX + (labelX - centerX) * outward, labelY + (labelY - centerY) * outward, 0);
+            graphics.pose().scale(scale, scale, 1.0F);
+            graphics.pose().translate(-labelX, -labelY, 0);
+            drawOrbSector(graphics, centerX, centerY, inner, outer, i, color, edge);
             graphics.pose().translate(labelX, labelY, 0);
-            graphics.pose().scale(labelScale, labelScale, 1.0F);
             drawCenteredText(graphics, label, 0, -textHeight / 2, 0xFFE8E3D9, false);
             if (showCost) {
                 String costLabel = creative ? tr("screen.trs.spin.creative") : tr("screen.trs.spin.cost_points", cost);
-                float scale = Math.min(1.0F, (outer - inner - 6.0F) / Math.max(1, font.width(costLabel) * labelScale));
+                float costScale = Math.min(1.0F, (outer - inner - 6.0F) / Math.max(1, font.width(costLabel)));
                 graphics.pose().pushPose();
                 graphics.pose().translate(0, -textHeight / 2 + lineHeight + 2, 0);
-                graphics.pose().scale(scale, scale, 1.0F);
+                graphics.pose().scale(costScale, costScale, 1.0F);
                 drawCenteredText(graphics, costLabel, 0, 0, 0xFFD6C69C, false);
                 graphics.pose().popPose();
             }
             graphics.pose().popPose();
         }
-        graphics.drawManaged(() -> {
-            fillCircle(graphics, centerX, centerY, inner + 2, 0xF2121218);
-            drawCircle(graphics, centerX, centerY, outer, GOLD_ACCENT);
-            drawCircle(graphics, centerX, centerY, inner + 2, 0xFF4B3C25);
-        });
     }
 
     private void renderSpinReturnPreview(GuiGraphics graphics, TidalSpinPayload spin, int x, int y, int w, int h) {
@@ -1513,65 +1357,13 @@ public class TidalScreen extends Screen {
         return lines;
     }
 
-    private float drawTravelCurve(float progress) {
-        float clamped = Math.max(0.0F, Math.min(1.0F, progress));
-        return 1.0F - (float) Math.pow(1.0F - clamped, 4.2D);
-    }
-
-    private void renderScaledItem(GuiGraphics graphics, ItemStack stack, float x, float y, float scale) {
+    void renderScaledItem(GuiGraphics graphics, ItemStack stack, float x, float y, float scale) {
         graphics.pose().pushPose();
         graphics.pose().translate(x, y, 0.0F);
         graphics.pose().scale(scale, scale, 1.0F);
         graphics.renderItem(stack, 0, 0);
         graphics.renderItemDecorations(this.font, stack, 0, 0);
         graphics.pose().popPose();
-    }
-
-    private void renderTrialKeyPointer(GuiGraphics graphics, int centerX, int y) {
-        var item = BuiltInRegistries.ITEM.get(TRIAL_KEY_ID);
-        ItemStack pointer = new ItemStack(item);
-        if (pointer.isEmpty()) {
-            graphics.fill(centerX - 1, y, centerX + 1, y + 24, 0xFFE8D39A);
-            return;
-        }
-        graphics.pose().pushPose();
-        graphics.pose().translate(centerX - 10.0F, y, 0.0F);
-        graphics.pose().scale(1.25F, 1.25F, 1.0F);
-        graphics.renderItem(pointer, 0, 0);
-        graphics.pose().popPose();
-    }
-
-    private void renderDrawSpinner(GuiGraphics graphics, int centerX, int centerY, long now, boolean stopped) {
-        long delta = Math.max(0L, Math.min(50L, now - this.drawLastFrameMs));
-        this.drawLastFrameMs = now;
-        float stopProgress = stopped ? Math.max(0.0F, Math.min(1.0F, (now - this.drawFinishedAtMs) / 900.0F)) : 0.0F;
-        float speed = stopped ? 1.0F - smoothStep(stopProgress) : 1.0F;
-        this.drawSpinnerAngle = (this.drawSpinnerAngle + delta * 1.55F * speed) % 360.0F;
-
-        var item = BuiltInRegistries.ITEM.get(NAUTILUS_SHELL_ID);
-        ItemStack shell = new ItemStack(item);
-        if (shell.isEmpty()) {
-            return;
-        }
-        graphics.pose().pushPose();
-        graphics.pose().translate(centerX, centerY, 0.0F);
-        graphics.pose().mulPose(Axis.ZP.rotationDegrees(this.drawSpinnerAngle));
-        graphics.pose().scale(2.0F, 2.0F, 1.0F);
-        graphics.renderItem(shell, -8, -8);
-        graphics.pose().popPose();
-    }
-
-    private float smoothStep(float value) {
-        float clamped = Math.max(0.0F, Math.min(1.0F, value));
-        return clamped * clamped * (3.0F - 2.0F * clamped);
-    }
-
-    private void playDrawTickSound(int slot, boolean stopped, long now, float progress) {
-        if (stopped || slot == drawLastSoundSlot) return;
-        drawLastSoundSlot = slot;
-        if (now - drawLastSoundMs < 75L) return;
-        TidalUiSounds.drawTick(progress);
-        drawLastSoundMs = now;
     }
 
     private void renderLevelMarkers(GuiGraphics graphics, int cx, int cy, int cw, int ch, int selectedLevel) {
@@ -1802,7 +1594,7 @@ public class TidalScreen extends Screen {
     private void drawButton(GuiGraphics graphics, int x, int y, int w, int h, int color, String label, boolean hovered, boolean mutedText) {
         ResourceLocation texture = getButtonTexture(color);
         var key = new ButtonMotionKey(renderingSpin, x, y, w, h);
-        boolean interactive = !isObservationDrawActive() && (renderingSpin == (TidalClientData.getSpin() != null));
+        boolean interactive = !observationDraw.isActive() && (renderingSpin == (TidalClientData.getSpin() != null));
         boolean held = interactive && hovered && pressedInside(key);
         float highlight = hovered && interactive ? 1.0F : 0.0F;
         if (microAnimations) {
@@ -1907,7 +1699,7 @@ public class TidalScreen extends Screen {
         return new int[]{cx + 6, cy + 6, 12, 12};
     }
 
-    private String trimToWidth(String text, int maxWidth) {
+    String trimToWidth(String text, int maxWidth) {
         if (this.font.width(text) <= maxWidth) {
             return text;
         }
@@ -1958,15 +1750,7 @@ public class TidalScreen extends Screen {
                 return Component.translatable("screen.trs.observe_free",
                         TidalClientData.getFreeObserveUses()).getString();
             }
-            String currencyName;
-            if (!cfg.observeCurrency.isItem()) {
-                currencyName = Component.translatable("currency.trs.vss_money").getString();
-            } else {
-                var item = BuiltInRegistries.ITEM.get(cfg.observeCurrency.currencyId());
-                currencyName = item == null || item == net.minecraft.world.item.Items.AIR
-                        ? cfg.observeCurrency.currencyId().toString()
-                        : new ItemStack(item).getHoverName().getString();
-            }
+            String currencyName = currencyName(cfg.observeCurrency);
             if (effectiveCost > 0 && hasObserveVoucher(level)) {
                 return new ItemStack(ModItems.getObserveVoucher(level)).getHoverName().getString();
             }
@@ -1992,18 +1776,22 @@ public class TidalScreen extends Screen {
 
     private String getBuyCurrencyDisplay(int level, int price, OpenScreenPayload.CardPayload card) {
         try {
-            var currency = redemptionCurrency(level, card);
-            if (!currency.isItem()) {
-                return price + " " + Component.translatable("currency.trs.vss_money").getString();
-            }
-            var item = BuiltInRegistries.ITEM.get(currency.currencyId());
-            if (item == null || item == net.minecraft.world.item.Items.AIR) {
-                return price + " " + currency.currencyId();
-            }
-            return price + " " + new ItemStack(item).getHoverName().getString();
+            return price + " " + currencyName(redemptionCurrency(level, card));
         } catch (Exception ex) {
             return String.valueOf(price);
         }
+    }
+
+    private String currencyName(CurrencyRef currency) {
+        if (currency.isItem()) {
+            var level = Minecraft.getInstance().level;
+            var stack = currency.itemPrototype(level == null ? null : level.registryAccess());
+            if (!stack.isEmpty()) return stack.getHoverName().getString();
+        } else {
+            String key = com.trs.api.currency.TidalCurrencyApi.displayTranslationKey(currency);
+            if (!key.isEmpty()) return Component.translatable(key).getString();
+        }
+        return currency.currencyId().toString();
     }
 
     private Component getPreviewHeaderHint(int level) {
@@ -2195,7 +1983,7 @@ public class TidalScreen extends Screen {
     }
 
     private void renderItemTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
-        if (isObservationDrawActive()) {
+        if (observationDraw.isActive()) {
             return;
         }
         if (hoveredItemCardIndex < 0) {
@@ -2214,7 +2002,7 @@ public class TidalScreen extends Screen {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
         computeLayout();
-        if (isObservationDrawActive()) return true;
+        if (observationDraw.isActive()) return true;
         TidalSpinPayload spin = TidalClientData.getSpin();
         int card = spin == null && !batchConfirmOpen ? getCardIndex(toLogicalX(mouseX), toLogicalY(mouseY)) : -1;
         mousePress = new MousePress(mouseX, mouseY, currentPage, openMenuIndex, card,
@@ -2313,11 +2101,6 @@ public class TidalScreen extends Screen {
                 int[] closeRect = getExpandedCloseRect(bounds[0], bounds[1], bounds[2]);
                 if (clickInside(mouseX, mouseY, buyRect[0], buyRect[1], buyRect[2], buyRect[3])) {
                     if (isActionPending()) return true;
-                    OpenScreenPayload.CardPayload card = TidalClientData.getCard(openMenuIndex);
-                    if (card != null && !canAffordPurchase(card)) {
-                        setTransientHeaderTip(Component.translatable("screen.trs.hint_not_enough_buy"));
-                        return true;
-                    }
                     sendPendingAction(new InteractCardPayload(openMenuIndex, 3, 0));
                     return true;
                 }
@@ -2335,7 +2118,6 @@ public class TidalScreen extends Screen {
                 if (clickInside(mouseX, mouseY, abandonRect[0], abandonRect[1], abandonRect[2], abandonRect[3])) {
                     if (isActionPending()) return true;
                     sendPendingAction(new InteractCardPayload(openMenuIndex, 4, 0));
-                    setTransientHeaderTip(Component.translatable("screen.trs.hint_abandoned_result"));
                     return true;
                 }
                 if (clickInside(mouseX, mouseY, closeRect[0], closeRect[1], closeRect[2], closeRect[3])) {
@@ -2393,10 +2175,6 @@ public class TidalScreen extends Screen {
                 int[] yesRect = getPreviewButtonRect(cx, cy, cw, ch, true);
                 int[] noRect = getPreviewButtonRect(cx, cy, cw, ch, false);
                 if (clickInside(mouseX, mouseY, yesRect[0], yesRect[1], yesRect[2], yesRect[3])) {
-                    if (!canAffordObserve(previewLevel)) {
-                        setTransientHeaderTip(Component.translatable("screen.trs.hint_not_enough_observe"));
-                        return true;
-                    }
                     sendPendingAction(new InteractCardPayload(index, 2, 0));
                     return true;
                 }
@@ -2600,17 +2378,17 @@ public class TidalScreen extends Screen {
         return new int[]{0, 0, SPIN_OVERLAY_WIDTH, SPIN_OVERLAY_HEIGHT};
     }
 
-    private float getOverlayScale(int designWidth, int designHeight) {
+    float getOverlayScale(int designWidth, int designHeight) {
         float availableWidth = Math.max(1, this.width - OVERLAY_MARGIN * 2);
         float availableHeight = Math.max(1, this.height - OVERLAY_MARGIN * 2);
         return Math.min(1.0F, Math.min(availableWidth / (float) designWidth, availableHeight / (float) designHeight));
     }
 
-    private int getOverlayOriginX(int designWidth, float scale) {
+    int getOverlayOriginX(int designWidth, float scale) {
         return Math.round((this.width - designWidth * scale) / 2.0F);
     }
 
-    private int getOverlayOriginY(int designHeight, float scale) {
+    int getOverlayOriginY(int designHeight, float scale) {
         return Math.round((this.height - designHeight * scale) / 2.0F);
     }
 
@@ -2627,7 +2405,7 @@ public class TidalScreen extends Screen {
         if (button != 0 || mousePress == null) return super.mouseReleased(mouseX, mouseY, button);
         MousePress press = mousePress;
         mousePress = null;
-        if (isObservationDrawActive() || press.page() != currentPage || press.menu() != openMenuIndex
+        if (observationDraw.isActive() || press.page() != currentPage || press.menu() != openMenuIndex
                 || press.spin() != TidalClientData.getSpin() || press.batchDialog() != batchConfirmOpen
                 || press.spinDialog() != spinSettleConfirmOpen
                 || press.cardState() != TidalClientData.getCard(press.card())) return true;
@@ -2655,8 +2433,8 @@ public class TidalScreen extends Screen {
             finishSpinAnimation();
             return true;
         }
-        if (isObservationDrawActive() && TrsSetConfig.observeDrawSkipKeyEnabled() && keyCode == GLFW.GLFW_KEY_SPACE) {
-            finishObservationDraw();
+        if (observationDraw.isActive() && TrsSetConfig.observeDrawSkipKeyEnabled() && keyCode == GLFW.GLFW_KEY_SPACE) {
+            observationDraw.finish();
             return true;
         }
         if (batchConfirmOpen && (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_E)) {
@@ -2677,15 +2455,15 @@ public class TidalScreen extends Screen {
 
     @Override
     public void onClose() {
-        if (isObservationDrawActive() || !this.pendingDrawQueue.isEmpty()) {
-            flushObservationDraws();
+        if (observationDraw.isActive() || observationDraw.hasPending()) {
+            observationDraw.flush();
         }
         hoveredItemCardIndex = -1;
         Minecraft.getInstance().setScreen(null);
     }
 
     public void preserveStateForSubscreenReturn() {
-        if (isObservationDrawActive() || !pendingDrawQueue.isEmpty()) flushObservationDraws();
+        if (observationDraw.isActive() || observationDraw.hasPending()) observationDraw.flush();
         this.preserveStateOnNextInit = true;
     }
 
@@ -2909,7 +2687,7 @@ public class TidalScreen extends Screen {
                 sourceWidth, sourceHeight, textureWidth, textureHeight);
     }
 
-    private void drawCenteredText(GuiGraphics graphics, String text, int centerX, int y, int color, boolean shadow) {
+    void drawCenteredText(GuiGraphics graphics, String text, int centerX, int y, int color, boolean shadow) {
         int textX = centerX - this.font.width(text) / 2;
         if (shadow) {
             graphics.drawString(this.font, text, textX + 1, y + 1, TEXT_GLOW_SHADOW, false);
@@ -2917,7 +2695,7 @@ public class TidalScreen extends Screen {
         graphics.drawString(this.font, text, textX, y, color, false);
     }
 
-    private void drawOutline(GuiGraphics graphics, int x, int y, int w, int h, int color) {
+    void drawOutline(GuiGraphics graphics, int x, int y, int w, int h, int color) {
         graphics.fill(x, y, x + w, y + 1, color);
         graphics.fill(x, y + h - 1, x + w, y + h, color);
         graphics.fill(x, y, x + 1, y + h, color);
@@ -3044,11 +2822,11 @@ public class TidalScreen extends Screen {
         return TrsSetConfig.enableFlipAnimation() ? TrsSetConfig.getFlipAnimationDurationMs() : 0L;
     }
 
-    private int getLevelAccent(int level) {
+    int getLevelAccent(int level) {
         return getHeaderColor(level, "menu_panel_header", GOLD_ACCENT);
     }
 
-    private int getHeaderColor(int level, String target, int fallback) {
+    int getHeaderColor(int level, String target, int fallback) {
         if (!TrsSetConfig.applyLevelColorsTo(target)) {
             return fallback;
         }
@@ -3063,34 +2841,9 @@ public class TidalScreen extends Screen {
         return TrsSetConfig.getLevelColor(level);
     }
 
-    private boolean canAffordObserve(int level) {
-        try {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc.player != null && mc.player.getAbilities().instabuild && TrsSetConfig.creativeFreeObserve()) {
-                return true;
-            }
-            var cfg = TidalLevelsConfig.getLevel(level);
-            int effectiveCost = effectiveObserveCost(cfg.observeCost);
-            return effectiveCost <= 0 || hasObserveVoucher(level) || hasCurrency(cfg.observeCurrency, effectiveCost);
-        } catch (Exception ex) {
-            return true;
-        }
-    }
-
     private static CurrencyRef redemptionCurrency(int level, OpenScreenPayload.CardPayload card) {
         CurrencyRef saved = card == null ? null : RewardTypes.parseCurrencyTarget(card.redeemCurrency());
         return saved != null ? saved : TidalLevelsConfig.getLevel(level).redeemCurrency;
-    }
-
-    private boolean canAffordPurchase(OpenScreenPayload.CardPayload card) {
-        try {
-            var player = Minecraft.getInstance().player;
-            if (player != null && player.getAbilities().instabuild && TrsSetConfig.creativeFreeRedeem()) return true;
-            return hasRedeemVoucher(card.revealedLevel())
-                    || hasCurrency(redemptionCurrency(card.revealedLevel(), card), card.buyPrice());
-        } catch (Exception ex) {
-            return true;
-        }
     }
 
     private boolean hasObserveVoucher(int level) {
@@ -3099,30 +2852,4 @@ public class TidalScreen extends Screen {
         return player != null && PlayerInventoryAccess.hasItem(player, ModItems.getObserveVoucher(level));
     }
 
-    private boolean hasRedeemVoucher(int level) {
-        Minecraft mc = Minecraft.getInstance();
-        Player player = mc.player;
-        return player != null && PlayerInventoryAccess.hasItem(player, ModItems.getRedeemVoucher(level));
-    }
-
-    private boolean hasCurrency(CurrencyRef currency, int required) {
-        Minecraft mc = Minecraft.getInstance();
-        Player player = mc.player;
-        if (player == null || player.getAbilities().instabuild) {
-            return true;
-        }
-        if (!currency.isItem()) {
-            return true;
-        }
-        long count = 0L;
-        for (Iterable<ItemStack> stacks : List.of(player.getInventory().items, player.getInventory().offhand)) {
-            for (ItemStack stack : stacks) {
-                if (!stack.isEmpty() && currency.currencyId().equals(BuiltInRegistries.ITEM.getKey(stack.getItem()))) {
-                    count += stack.getCount();
-                    if (count >= required) return true;
-                }
-            }
-        }
-        return count >= required || com.trs.compat.WirelessItemPayment.mayPayFromTerminal(player);
-    }
 }

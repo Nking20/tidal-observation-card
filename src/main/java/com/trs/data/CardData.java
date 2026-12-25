@@ -67,7 +67,7 @@ public class CardData {
             int ordinal = tag.getInt("State");
             this.state = State.values()[Math.min(Math.max(0, ordinal), State.values().length - 1)];
         }
-        this.previewLevel = tag.getInt("Preview");
+        this.previewLevel = -1;
         this.revealedLevel = tag.getInt("RevealedLevel");
         if (tag.contains("Item", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
             this.revealedItem = net.minecraft.world.item.ItemStack.parseOptional(registries, tag.getCompound("Item"));
@@ -94,7 +94,6 @@ public class CardData {
      */
     public void toTag(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
         tag.putInt("State", this.state.ordinal());
-        tag.putInt("Preview", this.previewLevel);
         tag.putInt("RevealedLevel", this.revealedLevel);
         if (!this.revealedItem.isEmpty()) {
             ItemStack displayPrototype = this.revealedItem.copy();

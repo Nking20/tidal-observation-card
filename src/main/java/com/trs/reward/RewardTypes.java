@@ -43,16 +43,22 @@ public final class RewardTypes {
     }
 
     public static String currencyTarget(CurrencyRef ref) {
-        return ref.providerId() + "|" + ref.currencyId();
+        String key = ref.providerId() + "|" + ref.currencyId();
+        return ref.components().isEmpty() ? key : key + "|" + ref.components();
     }
 
     public static CurrencyRef parseCurrencyTarget(String raw) {
         if (raw == null) return null;
-        String[] parts = raw.trim().split("\\|", 2);
-        if (parts.length != 2) return null;
+        String[] parts = raw.trim().split("\\|", 3);
+        if (parts.length < 2) return null;
         ResourceLocation provider = ResourceLocation.tryParse(parts[0].trim());
         ResourceLocation currency = ResourceLocation.tryParse(parts[1].trim());
-        return provider == null || currency == null ? null : new CurrencyRef(provider, currency);
+        if (provider == null || currency == null) return null;
+        try {
+            return new CurrencyRef(provider, currency, parts.length == 3 ? parts[2] : "");
+        } catch (RuntimeException invalid) {
+            return null;
+        }
     }
 
     public static ItemStack createDisplayStack(String rawType, String target, int amount, int amplifier, int value) {

@@ -216,6 +216,13 @@
   "key.trs.toggle_tidal_screen": "Open/Close Tidal Observation Card",
 
   "message.trs.not_enough_value": "Not enough value to redeem",
+  "message.trs.observation_card_required": "Keep a Tidal Observation Card in your inventory to open it",
+  "message.trs.abandon_compensation": "Abandon compensation: %s ×%s",
+  "command.trs.reconcile.none": "%s has no external currency operation to reconcile",
+  "command.trs.reconcile.status": "%1$s has an unconfirmed %4$s of %2$s × %3$s",
+  "command.trs.reconcile.debit": "debit",
+  "command.trs.reconcile.credit": "credit",
+  "command.trs.reconcile.done": "Processed the external currency record for %s",
   "message.trs.config_error": "Tidal Observation Card config error",
   "message.trs.reward_unavailable": "This reward cannot be granted right now.",
   "message.trs.payment_not_refundable": "This payment currency cannot refund failed rewards. Use a redeem voucher or a refundable currency.",

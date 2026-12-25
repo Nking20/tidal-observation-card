@@ -1,0 +1,39 @@
+{
+  // Define reusable observation and redemption currencies here. Existing direct item IDs still work.
+  "currencies": {
+    "gold": { "type": "item", "item": "minecraft:gold_ingot" },
+    "emerald": { "type": "item", "item": "minecraft:emerald" },
+    // Optional VSS example:
+    // "vss_money": { "type": "external", "provider": "viscript_shop", "currency": "money" },
+  },
+  "levels": {
+    // Levels 1-3 use gold ingots by default as the base currency.
+    "1": {
+      "observe_currency": "gold",
+      "observe_cost": 2,
+      "redeem_currency": "gold",
+    },
+    "2": {
+      "observe_currency": "gold",
+      "observe_cost": 4,
+      "redeem_currency": "gold",
+    },
+    "3": {
+      "observe_currency": "gold",
+      "observe_cost": 8,
+      "redeem_currency": "gold",
+    },
+
+    // Levels 4-5 use emeralds by default for higher variance rewards.
+    "4": {
+      "observe_currency": "emerald",
+      "observe_cost": 3,
+      "redeem_currency": "emerald",
+    },
+    "5": {
+      "observe_currency": "emerald",
+      "observe_cost": 6,
+      "redeem_currency": "emerald",
+    },
+  },
+}

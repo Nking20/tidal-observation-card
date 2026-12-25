@@ -48,8 +48,7 @@ public final class FtbCurrencyCompat {
         try {
             return Boolean.TRUE.equals(takeCurrency.invoke(provider, player, amount));
         } catch (ReflectiveOperationException | RuntimeException e) {
-            com.mojang.logging.LogUtils.getLogger().warn("FTB currency operation failed for {}", player.getUUID(), e);
-            return false;
+            throw new IllegalStateException("FTB currency debit outcome is unknown", e);
         }
     }
 
@@ -72,8 +71,7 @@ public final class FtbCurrencyCompat {
             Object result = setCurrency.invoke(provider, player, (int) (balance + amount));
             return !(result instanceof Boolean bool) || bool;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            com.mojang.logging.LogUtils.getLogger().warn("FTB currency operation failed for {}", player.getUUID(), e);
-            return false;
+            throw new IllegalStateException("FTB currency credit outcome is unknown", e);
         }
     }
 

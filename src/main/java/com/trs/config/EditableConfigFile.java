@@ -39,7 +39,7 @@ public enum EditableConfigFile {
         if (updated.length() > MAX_TEXT) throw new IllegalArgumentException("screen.trs.config.files.too_large");
         Runnable install = switch (this) {
             case GENERAL -> TrsSetConfig.prepareText(path, updated);
-            case LEVELS -> TidalLevelsConfig.prepareText(path, updated, registries != null);
+            case LEVELS -> TidalLevelsConfig.prepareText(path, updated, registries);
             case SPIN -> TidalSpinConfig.prepareText(path, updated);
             case POOLS -> TidalPoolsConfig.prepareText(path, updated, registries);
         };

@@ -1,16 +1,14 @@
 package com.trs.data;
 
-import com.mojang.logging.LogUtils;
 import com.trs.network.NetworkHandler;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 
-/** Delivers the original components, retaining any quantity the world declines to spawn. */
+/** Delivers into the player inventory so rewards and pending balances share one save. */
 public final class RewardDelivery {
     private RewardDelivery() {}
 
-    public static void giveOrDrop(ServerPlayer player, ItemStack reward) {
+    public static void giveOrQueue(ServerPlayer player, ItemStack reward) {
         if (reward.isEmpty()) return;
         ItemStack remaining = reward.copy();
         deliver(player, remaining);
@@ -51,18 +49,5 @@ public final class RewardDelivery {
             }
         }
         inventory.setChanged();
-        while (!remaining.isEmpty()) {
-            int count = Math.min(remaining.getCount(), remaining.getMaxStackSize());
-            var drop = new ItemEntity(player.level(), player.getX(), player.getY(), player.getZ(),
-                    remaining.copyWithCount(count));
-            drop.setDefaultPickUpDelay();
-            try {
-                if (!player.serverLevel().addFreshEntity(drop)) break;
-            } catch (RuntimeException error) {
-                LogUtils.getLogger().warn("Could not spawn TRS item delivery for {}", player.getUUID(), error);
-                break;
-            }
-            remaining.shrink(count);
-        }
     }
 }

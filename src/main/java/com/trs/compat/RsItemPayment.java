@@ -19,8 +19,8 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.neoforged.fml.ModList;
 
@@ -46,11 +46,11 @@ public final class RsItemPayment {
         return GRID.equals(id) || CREATIVE_GRID.equals(id);
     }
 
-    public static int available(ServerPlayer player, Item item) {
+    public static int available(ServerPlayer player, ItemStack item) {
         return mayPayFromTerminal(player) ? Loaded.available(player, item) : 0;
     }
 
-    public static PaymentTransaction withdraw(ServerPlayer player, Item item, int amount) {
+    public static PaymentTransaction withdraw(ServerPlayer player, ItemStack item, int amount) {
         return mayPayFromTerminal(player) ? Loaded.withdraw(player, item, amount) : null;
     }
 
@@ -58,14 +58,14 @@ public final class RsItemPayment {
         private static final RefinedStorageApi API = RefinedStorageApi.INSTANCE;
         private static final InventorySlotReferenceProvider SLOTS = new InventorySlotReferenceProvider();
 
-        private static int available(ServerPlayer player, Item item) {
-            var resource = API.getItemResourceFactory().create(item.getDefaultInstance()).orElse(null);
+        private static int available(ServerPlayer player, ItemStack item) {
+            var resource = API.getItemResourceFactory().create(item).orElse(null);
             if (resource == null) return 0;
             return (int) findPayment(player, resource.resource(), Integer.MAX_VALUE, false).available();
         }
 
-        private static PaymentTransaction withdraw(ServerPlayer player, Item item, int amount) {
-            var resource = API.getItemResourceFactory().create(item.getDefaultInstance()).orElse(null);
+        private static PaymentTransaction withdraw(ServerPlayer player, ItemStack item, int amount) {
+            var resource = API.getItemResourceFactory().create(item).orElse(null);
             if (resource == null) return null;
             Quote quote = findPayment(player, resource.resource(), amount, true);
             if (quote.available() < amount) return null;
@@ -114,7 +114,7 @@ public final class RsItemPayment {
             return !API.isEnergyRequired() || network.getComponent(EnergyNetworkComponent.class).getStored() > 0;
         }
 
-        private static void refund(ServerPlayer player, Item item, ResourceKey key, Quote quote,
+        private static void refund(ServerPlayer player, ItemStack item, ResourceKey key, Quote quote,
                                    PlayerActor actor, long remaining) {
             if (remaining <= 0) return;
             try {
@@ -125,7 +125,7 @@ public final class RsItemPayment {
             } catch (RuntimeException ex) {
                 LogUtils.getLogger().warn("Unable to return TRS payment to RS for {}", player.getUUID(), ex);
             }
-            if (remaining > 0) RewardDelivery.giveOrDrop(player, new ItemStack(item, (int) remaining));
+            if (remaining > 0) RewardDelivery.giveOrQueue(player, item.copyWithCount((int) remaining));
         }
 
         private record Quote(Network network, StorageNetworkComponent storage,

@@ -77,9 +77,6 @@ public final class ClientPayloadBridgeImpl implements ClientPayloadBridge {
         TidalClientData.setTideValue(payload.tideValue());
         if (mc.screen instanceof TidalScreen tidalScreen) {
             tidalScreen.receiveSpinPayload(payload);
-        } else {
-            TidalClientData.setSpin(payload);
-            mc.setScreen(new TidalScreen());
         }
     }
 

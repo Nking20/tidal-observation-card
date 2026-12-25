@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
 import com.trs.currency.CurrencyRef;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
 
@@ -74,36 +75,36 @@ public final class TidalLevelsConfig {
 
 
     public static Runnable prepareReload(Path configFile) {
-        return prepareReload(configFile, false);
+        return prepareReload(configFile, null);
     }
 
-    public static Runnable prepareServerReload(Path configFile) {
-        return prepareReload(configFile, true);
+    public static Runnable prepareServerReload(Path configFile, HolderLookup.Provider registries) {
+        return prepareReload(configFile, registries);
     }
 
-    private static Runnable prepareReload(Path configFile, boolean checkRegistries) {
+    private static Runnable prepareReload(Path configFile, HolderLookup.Provider registries) {
         try {
             String raw = readOrCreateConfig(configFile);
-            return prepareText(configFile, raw, checkRegistries);
+            return prepareText(configFile, raw, registries);
         } catch (IOException | RuntimeException invalid) {
             throw new IllegalStateException("Invalid " + configFile.getFileName() + ": " + invalid.getMessage(), invalid);
         }
     }
 
-    static Runnable prepareText(Path configFile, String raw, boolean checkRegistries) {
+    static Runnable prepareText(Path configFile, String raw, HolderLookup.Provider registries) {
         ParsedLevels parsed = parseRaw(raw);
-        if (checkRegistries) {
+        if (registries != null) {
             parsed.levels().forEach((level, config) -> {
-                validateCurrency(config.observeCurrency, level, "observe_currency");
-                validateCurrency(config.redeemCurrency, level, "redeem_currency");
+                validateCurrency(config.observeCurrency, level, "observe_currency", registries);
+                validateCurrency(config.redeemCurrency, level, "redeem_currency", registries);
             });
         }
         return () -> install(configFile, raw, parsed);
     }
 
-    private static void validateCurrency(CurrencyRef currency, int level, String field) {
+    private static void validateCurrency(CurrencyRef currency, int level, String field, HolderLookup.Provider registries) {
         if (currency.isItem()) {
-            if (net.minecraft.core.registries.BuiltInRegistries.ITEM.get(currency.currencyId()) == net.minecraft.world.item.Items.AIR) {
+            if (currency.itemPrototype(registries).isEmpty()) {
                 throw new IllegalStateException("Level " + level + " " + field + " item is unavailable: " + currency.currencyId());
             }
         } else if (com.trs.api.currency.TidalCurrencyApi.provider(currency).isEmpty()) {
@@ -192,8 +193,11 @@ public final class TidalLevelsConfig {
             CurrencyRef ref;
             if ("item".equalsIgnoreCase(type)) {
                 if (!value.has("item")) throw new IllegalStateException("Currency " + entry.getKey() + " is missing item");
-                ref = CurrencyRef.item(parseId(value.get("item").getAsString(), "currency item " + entry.getKey()));
+                ResourceLocation item = parseId(value.get("item").getAsString(), "currency item " + entry.getKey());
+                ref = new CurrencyRef(CurrencyRef.ITEM_PROVIDER, item,
+                        value.has("components") ? value.getAsJsonObject("components").toString() : "");
             } else if ("external".equalsIgnoreCase(type)) {
+                if (value.has("components")) throw new IllegalStateException("External currency " + entry.getKey() + " cannot have item components");
                 if (!value.has("provider") || !value.has("currency")) {
                     throw new IllegalStateException("External currency " + entry.getKey() + " requires provider and currency");
                 }
@@ -234,48 +238,14 @@ public final class TidalLevelsConfig {
     }
 
     private static String defaultConfigText() {
-        return """
-                {
-                  // Define reusable observation and redemption currencies here. Existing direct item IDs still work.
-                  "currencies": {
-                    "gold": { "type": "item", "item": "minecraft:gold_ingot" },
-                    "emerald": { "type": "item", "item": "minecraft:emerald" },
-                    // Optional VSS example:
-                    // "vss_money": { "type": "external", "provider": "viscript_shop", "currency": "money" },
-                  },
-                  "levels": {
-                    // Levels 1-3 use gold ingots by default as the base currency.
-                    "1": {
-                      "observe_currency": "gold",
-                      "observe_cost": 2,
-                      "redeem_currency": "gold",
-                    },
-                    "2": {
-                      "observe_currency": "gold",
-                      "observe_cost": 4,
-                      "redeem_currency": "gold",
-                    },
-                    "3": {
-                      "observe_currency": "gold",
-                      "observe_cost": 8,
-                      "redeem_currency": "gold",
-                    },
-
-                    // Levels 4-5 use emeralds by default for higher variance rewards.
-                    "4": {
-                      "observe_currency": "emerald",
-                      "observe_cost": 3,
-                      "redeem_currency": "emerald",
-                    },
-                    "5": {
-                      "observe_currency": "emerald",
-                      "observe_cost": 6,
-                      "redeem_currency": "emerald",
-                    },
-                  },
-                }
-                """;
+        try (var template = TidalLevelsConfig.class.getResourceAsStream("/trs/defaults/tidal_levels.json5")) {
+            if (template == null) throw new IllegalStateException("Missing bundled tidal_levels template");
+            return new String(template.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException error) {
+            throw new IllegalStateException("Unable to read bundled tidal_levels template", error);
+        }
     }
+
     public static int getRefreshHour() {
         ensureLoaded();
         if (ConfigScope.useRemoteView() && syncedRefreshHour >= 0) {

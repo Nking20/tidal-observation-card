@@ -19,6 +19,15 @@ class PacketValidationTest {
     }
 
     @Test
+    void closingRequiresASpecificActiveView() {
+        int close = InteractCardPayload.ACTION_CLOSE;
+        assertTrue(new InteractCardPayload(-1, close, 0, 42, 3).validFor(12, 12));
+        assertFalse(new InteractCardPayload(-1, close, 0).validFor(12, 12));
+        assertFalse(new InteractCardPayload(-1, close, 0, 42, 0).validFor(12, 12));
+        assertFalse(new InteractCardPayload(0, close, 0, 42, 3).validFor(12, 12));
+    }
+
+    @Test
     void spinRejectsInvalidActionsAndOrbArguments() {
         assertTrue(new TidalSpinActionPayload(10, 3, 32).validArguments());
         assertFalse(new TidalSpinActionPayload(-1, 4, 0).validArguments());

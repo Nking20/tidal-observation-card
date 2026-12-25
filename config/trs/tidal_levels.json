@@ -1,11 +1,33 @@
 {
-  "refresh_hour": 7,
-  "refresh_minute": 0,
+  "currencies": {
+    "gold": { "type": "item", "item": "minecraft:gold_ingot" },
+    "emerald": { "type": "item", "item": "minecraft:emerald" }
+  },
   "levels": {
-    "1": { "observe_currency": "minecraft:emerald", "observe_cost": 1, "redeem_currency": "minecraft:emerald" },
-    "2": { "observe_currency": "minecraft:emerald", "observe_cost": 3, "redeem_currency": "minecraft:emerald" },
-    "3": { "observe_currency": "minecraft:emerald", "observe_cost": 7, "redeem_currency": "minecraft:emerald" },
-    "4": { "observe_currency": "minecraft:diamond", "observe_cost": 1, "redeem_currency": "minecraft:diamond" },
-    "5": { "observe_currency": "minecraft:diamond", "observe_cost": 3, "redeem_currency": "minecraft:diamond" }
+    "1": {
+      "observe_currency": "gold",
+      "observe_cost": 2,
+      "redeem_currency": "gold"
+    },
+    "2": {
+      "observe_currency": "gold",
+      "observe_cost": 4,
+      "redeem_currency": "gold"
+    },
+    "3": {
+      "observe_currency": "gold",
+      "observe_cost": 8,
+      "redeem_currency": "gold"
+    },
+    "4": {
+      "observe_currency": "emerald",
+      "observe_cost": 3,
+      "redeem_currency": "emerald"
+    },
+    "5": {
+      "observe_currency": "emerald",
+      "observe_cost": 6,
+      "redeem_currency": "emerald"
+    }
   }
 }

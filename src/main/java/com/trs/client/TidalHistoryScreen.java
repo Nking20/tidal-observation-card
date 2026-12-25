@@ -43,6 +43,7 @@ public final class TidalHistoryScreen extends Screen {
 
     private final OpenHistoryPayload payload;
     private final Screen returnScreen;
+    private boolean returning;
     private final Map<OpenHistoryPayload.Entry, ItemStack> primaryItems = new IdentityHashMap<>();
     private final Map<OpenHistoryPayload.Entry, ItemStack> secondaryItems = new IdentityHashMap<>();
     private int page;
@@ -209,7 +210,14 @@ public final class TidalHistoryScreen extends Screen {
 
     @Override
     public void onClose() {
+        returning = true;
         Minecraft.getInstance().setScreen(returnScreen);
+    }
+
+    @Override
+    public void removed() {
+        if (!returning && returnScreen instanceof TidalScreen tidalScreen) tidalScreen.closeCardView();
+        super.removed();
     }
 
     private static ItemStack stack(CompoundTag tag, int count) {

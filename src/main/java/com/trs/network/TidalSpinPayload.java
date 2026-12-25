@@ -1,26 +1,22 @@
 package com.trs.network;
 
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.VarInt;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
 public record TidalSpinPayload(int cardIndex, int spinMode, int tideValue, int points, int moonPhase, int[] symbols, boolean[] locked,
                                boolean[] rollingSlots, int[] orbs, int[] orbRanges, int[] orbCosts, int lockActions,
                                int handType, ResourceLocation rewardItem,
-                               int rewardAmount) implements CustomPacketPayload {
-    public static final Type<TidalSpinPayload> TYPE =
-            new Type<>(ResourceLocation.fromNamespaceAndPath("trs", "tidal_spin"));
+                               int rewardAmount)  {
 
-    public static final StreamCodec<RegistryFriendlyByteBuf, TidalSpinPayload> STREAM_CODEC = new StreamCodec<>() {
+
+    public static final PayloadCodec<TidalSpinPayload> STREAM_CODEC = new PayloadCodec<>() {
         @Override
-        public void encode(RegistryFriendlyByteBuf buf, TidalSpinPayload value) {
-            VarInt.write(buf, value.cardIndex());
-            VarInt.write(buf, value.spinMode());
-            VarInt.write(buf, value.tideValue());
-            VarInt.write(buf, value.points());
-            VarInt.write(buf, value.moonPhase());
+        public void encode(FriendlyByteBuf buf, TidalSpinPayload value) {
+            buf.writeVarInt(value.cardIndex());
+            buf.writeVarInt(value.spinMode());
+            buf.writeVarInt(value.tideValue());
+            buf.writeVarInt(value.points());
+            buf.writeVarInt(value.moonPhase());
             writeIntArray(buf, value.symbols(), 5);
             for (int i = 0; i < 5; i++) {
                 buf.writeBoolean(i < value.locked().length && value.locked()[i]);
@@ -31,19 +27,19 @@ public record TidalSpinPayload(int cardIndex, int spinMode, int tideValue, int p
             writeIntArray(buf, value.orbs(), 4);
             writeIntArray(buf, value.orbRanges(), 4);
             writeIntArray(buf, value.orbCosts(), 4);
-            VarInt.write(buf, value.lockActions());
-            VarInt.write(buf, value.handType());
+            buf.writeVarInt(value.lockActions());
+            buf.writeVarInt(value.handType());
             buf.writeUtf(value.rewardItem().toString());
-            VarInt.write(buf, value.rewardAmount());
+            buf.writeVarInt(value.rewardAmount());
         }
 
         @Override
-        public TidalSpinPayload decode(RegistryFriendlyByteBuf buf) {
-            int cardIndex = VarInt.read(buf);
-            int spinMode = VarInt.read(buf);
-            int tideValue = VarInt.read(buf);
-            int points = VarInt.read(buf);
-            int moonPhase = VarInt.read(buf);
+        public TidalSpinPayload decode(FriendlyByteBuf buf) {
+            int cardIndex = buf.readVarInt();
+            int spinMode = buf.readVarInt();
+            int tideValue = buf.readVarInt();
+            int points = buf.readVarInt();
+            int moonPhase = buf.readVarInt();
             int[] symbols = readIntArray(buf, 5);
             boolean[] locked = new boolean[5];
             for (int i = 0; i < locked.length; i++) {
@@ -56,30 +52,26 @@ public record TidalSpinPayload(int cardIndex, int spinMode, int tideValue, int p
             int[] orbs = readIntArray(buf, 4);
             int[] orbRanges = readIntArray(buf, 4);
             int[] orbCosts = readIntArray(buf, 4);
-            int lockActions = VarInt.read(buf);
-            int handType = VarInt.read(buf);
-            ResourceLocation rewardItem = ResourceLocation.parse(buf.readUtf());
-            int rewardAmount = VarInt.read(buf);
+            int lockActions = buf.readVarInt();
+            int handType = buf.readVarInt();
+            ResourceLocation rewardItem = new ResourceLocation(buf.readUtf());
+            int rewardAmount = buf.readVarInt();
             return new TidalSpinPayload(cardIndex, spinMode, tideValue, points, moonPhase, symbols, locked, rollingSlots, orbs, orbRanges, orbCosts, lockActions, handType, rewardItem, rewardAmount);
         }
     };
 
-    private static void writeIntArray(RegistryFriendlyByteBuf buf, int[] values, int expected) {
+    private static void writeIntArray(FriendlyByteBuf buf, int[] values, int expected) {
         for (int i = 0; i < expected; i++) {
-            VarInt.write(buf, i < values.length ? values[i] : 0);
+            buf.writeVarInt(i < values.length ? values[i] : 0);
         }
     }
 
-    private static int[] readIntArray(RegistryFriendlyByteBuf buf, int length) {
+    private static int[] readIntArray(FriendlyByteBuf buf, int length) {
         int[] values = new int[length];
         for (int i = 0; i < length; i++) {
-            values[i] = VarInt.read(buf);
+            values[i] = buf.readVarInt();
         }
         return values;
     }
 
-    @Override
-    public Type<? extends CustomPacketPayload> type() {
-        return TYPE;
-    }
 }

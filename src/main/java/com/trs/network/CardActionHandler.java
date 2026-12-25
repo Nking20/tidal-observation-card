@@ -25,7 +25,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ItemLike;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.slf4j.Logger;
 import java.util.ArrayList;
 import java.util.List;
@@ -88,7 +87,7 @@ final class CardActionHandler {
         if (prepared == null) return;
         boolean creativeBypass = player.getAbilities().instabuild && TrsSetConfig.creativeFreeObserve();
         if (!consumeObserveRequirement(player, data, card.previewLevel, levelCfg.observeCurrency, cost, creativeBypass)) {
-            PacketDistributor.sendToPlayer(player,
+            NetworkHandler.sendToPlayer(player,
                     new TidalActionResultPayload(index, TidalActionResultPayload.OBSERVE_NOT_ENOUGH));
             return;
         }
@@ -178,7 +177,7 @@ final class CardActionHandler {
                  RewardTypes.EFFECT.equals(card.rewardType)
                         || RewardTypes.EXPERIENCE.equals(card.rewardType));
         if (payment == null) {
-            PacketDistributor.sendToPlayer(player,
+            NetworkHandler.sendToPlayer(player,
                     new TidalActionResultPayload(index, TidalActionResultPayload.REDEEM_NOT_ENOUGH));
             return;
         }
@@ -224,7 +223,7 @@ final class CardActionHandler {
 
         ItemStack abandoned = card.revealedItem.copy();
         abandoned.setCount(card.revealedCount);
-        ItemStack comp = TidalPoolsConfig.rollAbandon(card.revealedLevel, RANDOM, player.registryAccess());
+        ItemStack comp = TidalPoolsConfig.rollAbandon(card.revealedLevel, RANDOM, player.level().registryAccess());
         data.queueItems(comp);
         card.state = CardData.State.BLACK_ABANDONED;
         card.preserved = false;
@@ -237,7 +236,7 @@ final class CardActionHandler {
         if (!comp.isEmpty() && RewardDelivery.retryPending(player, data)) checkpointPlayerData(player, data);
         TidalAnalytics.recordAbandon(player, index, card.revealedLevel, comp, comp.getCount());
         sendCardUpdate(player, index, card);
-        PacketDistributor.sendToPlayer(player,
+        NetworkHandler.sendToPlayer(player,
                 new TidalActionResultPayload(index, TidalActionResultPayload.ABANDON_COMPLETE));
         if (!comp.isEmpty()) {
             player.sendSystemMessage(Component.translatable("message.trs.abandon_compensation", comp.getHoverName(), comp.getCount()));
@@ -284,7 +283,7 @@ final class CardActionHandler {
 
     private static PreparedObservation prepareObservation(ServerPlayer player, int index, int level) {
         try {
-            return new PreparedObservation(index, level, TidalPoolsConfig.rollReward(level, RANDOM, player.registryAccess()),
+            return new PreparedObservation(index, level, TidalPoolsConfig.rollReward(level, RANDOM, player.level().registryAccess()),
                     TidalLevelsConfig.getLevel(level).redeemCurrency);
         } catch (RuntimeException ex) {
             LOGGER.error("Cannot prepare TRS reward for level {}", level, ex);
@@ -339,11 +338,11 @@ final class CardActionHandler {
             case RewardTypes.TIDE -> true;
             case RewardTypes.EFFECT -> {
                 ResourceLocation id = ResourceLocation.tryParse(card.rewardTarget);
-                yield id != null && BuiltInRegistries.MOB_EFFECT.getHolder(id).isPresent();
+                yield id != null && BuiltInRegistries.MOB_EFFECT.containsKey(id);
             }
             case RewardTypes.CURRENCY -> {
                 CurrencyRef ref = RewardTypes.parseCurrencyTarget(card.rewardTarget);
-                yield ref != null && (ref.isItem() ? !ref.itemPrototype(player.registryAccess()).isEmpty()
+                yield ref != null && (ref.isItem() ? !ref.itemPrototype(player.level().registryAccess()).isEmpty()
                         : TidalCurrencyApi.canGrant(ref));
             }
             case RewardTypes.MODIFIER -> RewardTypes.isKnownModifier(card.rewardTarget);
@@ -368,10 +367,10 @@ final class CardActionHandler {
             }
             case RewardTypes.EFFECT -> {
                 ResourceLocation id = ResourceLocation.tryParse(card.rewardTarget);
-                var holder = id == null ? null : BuiltInRegistries.MOB_EFFECT.getHolder(id).orElse(null);
+                var holder = id == null ? null : BuiltInRegistries.MOB_EFFECT.get(id);
                 if (holder == null) yield false;
-                yield player.addEffect(new MobEffectInstance(holder, Math.clamp(card.rewardDuration, 20, TidalPoolsConfig.MAX_COUNT * 20),
-                        Math.clamp(card.rewardAmplifier, 0, 255)));
+                yield player.addEffect(new MobEffectInstance(holder, Math.max(20, Math.min(TidalPoolsConfig.MAX_COUNT * 20, card.rewardDuration)),
+                        Math.max(0, Math.min(255, card.rewardAmplifier))));
             }
             case RewardTypes.CURRENCY -> {
                 CurrencyRef ref = RewardTypes.parseCurrencyTarget(card.rewardTarget);
@@ -380,9 +379,11 @@ final class CardActionHandler {
                     data.addPendingRefund(ref, amount);
                     yield true;
                 }
-                ItemStack currency = ref.itemPrototype(player.registryAccess());
+                ItemStack currency = ref.itemPrototype(player.level().registryAccess());
                 if (currency.isEmpty()) yield false;
-                data.queueItems(currency.copyWithCount(amount));
+                currency = currency.copy();
+                currency.setCount(amount);
+                data.queueItems(currency);
                 yield true;
             }
             case RewardTypes.TIDE -> {

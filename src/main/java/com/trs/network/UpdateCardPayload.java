@@ -1,11 +1,7 @@
 package com.trs.network;
 
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.VarInt;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
 /**
@@ -15,61 +11,59 @@ import net.minecraft.resources.ResourceLocation;
  */
 public record UpdateCardPayload(int cardIndex, OpenScreenPayload.CardPayload card, int tideValue, int preserveRemaining,
                                 int freeObserveUses, int observeDiscountUses, int observeDiscountPercent)
-        implements CustomPacketPayload {
+         {
 
-    public static final Type<UpdateCardPayload> TYPE =
-            new Type<>(ResourceLocation.fromNamespaceAndPath("trs", "update_card"));
 
-    public static final StreamCodec<RegistryFriendlyByteBuf, UpdateCardPayload> STREAM_CODEC = new StreamCodec<>() {
+    public static final PayloadCodec<UpdateCardPayload> STREAM_CODEC = new PayloadCodec<>() {
         @Override
-        public void encode(RegistryFriendlyByteBuf buf, UpdateCardPayload value) {
-            VarInt.write(buf, value.cardIndex());
+        public void encode(FriendlyByteBuf buf, UpdateCardPayload value) {
+            buf.writeVarInt(value.cardIndex());
             OpenScreenPayload.CardPayload c = value.card();
             buf.writeByte(c.state());
-            VarInt.write(buf, c.previewLevel());
-            VarInt.write(buf, c.revealedLevel());
-            ByteBufCodecs.COMPOUND_TAG.encode(buf, c.itemTag());
+            buf.writeVarInt(c.previewLevel());
+            buf.writeVarInt(c.revealedLevel());
+            buf.writeNbt(c.itemTag());
             buf.writeUtf(c.rewardType());
             buf.writeUtf(c.rewardTarget());
-            VarInt.write(buf, c.rewardDuration());
-            VarInt.write(buf, c.rewardAmplifier());
-            VarInt.write(buf, c.rewardValue());
-            VarInt.write(buf, c.revealedCount());
-            VarInt.write(buf, c.buyPrice());
-            VarInt.write(buf, c.spinResult());
-            VarInt.write(buf, c.randomLevel());
+            buf.writeVarInt(c.rewardDuration());
+            buf.writeVarInt(c.rewardAmplifier());
+            buf.writeVarInt(c.rewardValue());
+            buf.writeVarInt(c.revealedCount());
+            buf.writeVarInt(c.buyPrice());
+            buf.writeVarInt(c.spinResult());
+            buf.writeVarInt(c.randomLevel());
             buf.writeBoolean(c.preserved());
             buf.writeUtf(c.redeemCurrency());
-            VarInt.write(buf, value.tideValue());
-            VarInt.write(buf, value.preserveRemaining());
-            VarInt.write(buf, value.freeObserveUses());
-            VarInt.write(buf, value.observeDiscountUses());
-            VarInt.write(buf, value.observeDiscountPercent());
+            buf.writeVarInt(value.tideValue());
+            buf.writeVarInt(value.preserveRemaining());
+            buf.writeVarInt(value.freeObserveUses());
+            buf.writeVarInt(value.observeDiscountUses());
+            buf.writeVarInt(value.observeDiscountPercent());
         }
 
         @Override
-        public UpdateCardPayload decode(RegistryFriendlyByteBuf buf) {
-            int idx = VarInt.read(buf);
+        public UpdateCardPayload decode(FriendlyByteBuf buf) {
+            int idx = buf.readVarInt();
             int state = buf.readUnsignedByte();
-            int preview = VarInt.read(buf);
-            int reveal = VarInt.read(buf);
-            CompoundTag tag = ByteBufCodecs.COMPOUND_TAG.decode(buf);
+            int preview = buf.readVarInt();
+            int reveal = buf.readVarInt();
+            CompoundTag tag = PayloadCodec.readTag(buf);
             String rewardType = buf.readUtf();
             String rewardTarget = buf.readUtf();
-            int rewardDuration = VarInt.read(buf);
-            int rewardAmplifier = VarInt.read(buf);
-            int rewardValue = VarInt.read(buf);
-            int count = VarInt.read(buf);
-            int price = VarInt.read(buf);
-            int spinResult = VarInt.read(buf);
-            int randomLevel = VarInt.read(buf);
+            int rewardDuration = buf.readVarInt();
+            int rewardAmplifier = buf.readVarInt();
+            int rewardValue = buf.readVarInt();
+            int count = buf.readVarInt();
+            int price = buf.readVarInt();
+            int spinResult = buf.readVarInt();
+            int randomLevel = buf.readVarInt();
             boolean preserved = buf.readBoolean();
             String redeemCurrency = buf.readUtf();
-            int tideValue = VarInt.read(buf);
-            int preserveRemaining = VarInt.read(buf);
-            int freeObserveUses = VarInt.read(buf);
-            int observeDiscountUses = VarInt.read(buf);
-            int observeDiscountPercent = VarInt.read(buf);
+            int tideValue = buf.readVarInt();
+            int preserveRemaining = buf.readVarInt();
+            int freeObserveUses = buf.readVarInt();
+            int observeDiscountUses = buf.readVarInt();
+            int observeDiscountPercent = buf.readVarInt();
             return new UpdateCardPayload(idx, new OpenScreenPayload.CardPayload(state, preview, reveal, tag,
                     rewardType, rewardTarget, rewardDuration, rewardAmplifier, rewardValue,
                     count, price, spinResult, randomLevel, preserved, redeemCurrency), tideValue, preserveRemaining,
@@ -77,8 +71,4 @@ public record UpdateCardPayload(int cardIndex, OpenScreenPayload.CardPayload car
         }
     };
 
-    @Override
-    public Type<? extends CustomPacketPayload> type() {
-        return TYPE;
-    }
 }

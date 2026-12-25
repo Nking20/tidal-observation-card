@@ -4,14 +4,11 @@ import com.trs.config.TrsSetConfig;
 import com.trs.currency.CurrencyRef;
 import com.trs.reward.RewardTypes;
 import com.trs.reward.SpinRewardPlan;
-import net.minecraft.SharedConstants;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.neoforged.fml.loading.LoadingModList;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -26,9 +23,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class TidalPersistenceTest {
     @BeforeAll
     static void bootstrap(@TempDir Path config) {
-        if (LoadingModList.get() == null) LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
+
+        com.trs.test.NativeRegistryTestBootstrap.init();
         TrsSetConfig.load(config.resolve("trsset.json5"));
     }
 
@@ -170,8 +166,8 @@ class TidalPersistenceTest {
         data.queueItems(new ItemStack(Items.EMERALD, 250));
         data.addPendingRefund(CurrencyRef.vssMoney(), 4);
         var restored = PlayerTidalData.fromTag(save(data), registries());
-        assertTrue(restored.pendingItems().getFirst().is(Items.EMERALD));
-        assertEquals(250, restored.pendingItems().getFirst().getCount());
+        assertTrue(restored.pendingItems().get(0).is(Items.EMERALD));
+        assertEquals(250, restored.pendingItems().get(0).getCount());
         assertEquals(4L, restored.getPendingRefunds().get(CurrencyRef.vssMoney()));
     }
 

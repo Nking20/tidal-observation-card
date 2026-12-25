@@ -1,12 +1,9 @@
 package com.trs.network;
 
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
-public record TidalSpinActionPayload(int cardIndex, int action, int arg) implements CustomPacketPayload {
+public record TidalSpinActionPayload(int cardIndex, int action, int arg)  {
     public static final int ACTION_LOCK = 1;
     public static final int ACTION_ORB = 2;
     public static final int ACTION_MIRROR = 3;
@@ -23,18 +20,16 @@ public record TidalSpinActionPayload(int cardIndex, int action, int arg) impleme
         };
     }
 
-    public static final Type<TidalSpinActionPayload> TYPE =
-            new Type<>(ResourceLocation.fromNamespaceAndPath("trs", "tidal_spin_action"));
 
-    public static final StreamCodec<RegistryFriendlyByteBuf, TidalSpinActionPayload> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.VAR_INT, TidalSpinActionPayload::cardIndex,
-            ByteBufCodecs.VAR_INT, TidalSpinActionPayload::action,
-            ByteBufCodecs.VAR_INT, TidalSpinActionPayload::arg,
-            TidalSpinActionPayload::new
-    );
+    public static final PayloadCodec<TidalSpinActionPayload> STREAM_CODEC = new PayloadCodec<>() {
+        public void encode(FriendlyByteBuf buf, TidalSpinActionPayload value) {
+            buf.writeVarInt(value.cardIndex());
+            buf.writeVarInt(value.action());
+            buf.writeVarInt(value.arg());
+        }
+        public TidalSpinActionPayload decode(FriendlyByteBuf buf) {
+            return new TidalSpinActionPayload(buf.readVarInt(), buf.readVarInt(), buf.readVarInt());
+        }
+    };
 
-    @Override
-    public Type<? extends CustomPacketPayload> type() {
-        return TYPE;
-    }
 }

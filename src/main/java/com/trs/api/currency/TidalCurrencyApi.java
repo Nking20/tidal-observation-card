@@ -132,7 +132,7 @@ public final class TidalCurrencyApi {
         }
 
         private static int balance(ServerPlayer player, CurrencyRef currency) {
-            ItemStack prototype = currency.itemPrototype(player.registryAccess());
+            ItemStack prototype = currency.itemPrototype(player.level().registryAccess());
             if (prototype.isEmpty()) return 0;
             long total = carriedBalance(player, currency, prototype) + WirelessItemPayment.available(player, prototype);
             return (int) Math.min(Integer.MAX_VALUE, total);
@@ -157,7 +157,7 @@ public final class TidalCurrencyApi {
 
         private static PaymentTransaction withdraw(ServerPlayer player, CurrencyRef currency, int amount) {
             if (amount == 0) return new PaymentTransaction(() -> {});
-            ItemStack prototype = currency.itemPrototype(player.registryAccess());
+            ItemStack prototype = currency.itemPrototype(player.level().registryAccess());
             if (prototype.isEmpty()) return null;
             int carried = (int) Math.min(amount, carriedBalance(player, currency, prototype));
             PaymentTransaction network = carried == amount ? null : withdrawWireless(player, currency, prototype, amount - carried);
@@ -206,9 +206,11 @@ public final class TidalCurrencyApi {
 
         private static boolean grant(ServerPlayer player, CurrencyRef currency, int amount) {
             if (amount <= 0) return true;
-            ItemStack prototype = currency.itemPrototype(player.registryAccess());
+            ItemStack prototype = currency.itemPrototype(player.level().registryAccess());
             if (prototype.isEmpty()) return false;
-            RewardDelivery.giveOrQueue(player, prototype.copyWithCount(amount));
+            ItemStack reward = prototype.copy();
+            reward.setCount(amount);
+            RewardDelivery.giveOrQueue(player, reward);
             return true;
         }
 

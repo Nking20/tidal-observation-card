@@ -11,7 +11,7 @@ import com.trs.api.currency.TidalCurrencyApi;
 TidalCurrencyApi.registerProvider(new MyCurrencyProvider());
 ```
 
-也可以通过 NeoForge IMC 注册，避免在编译期直接调用注册方法：
+也可以通过 Forge IMC 注册，避免在编译期直接调用注册方法：
 
 ```java
 InterModComms.sendTo(
@@ -28,9 +28,9 @@ Provider ID 必须唯一。所有余额修改方法都会由 TRS 在服务端线
 ```java
 public final class MyCurrencyProvider implements CurrencyProvider {
     private static final ResourceLocation PROVIDER =
-            ResourceLocation.fromNamespaceAndPath("example", "account");
+            new ResourceLocation("example", "account");
     private static final ResourceLocation COIN =
-            ResourceLocation.fromNamespaceAndPath("example", "coin");
+            new ResourceLocation("example", "coin");
 
     @Override public ResourceLocation id() { return PROVIDER; }
     @Override public String displayTranslationKey(ResourceLocation currencyId) {

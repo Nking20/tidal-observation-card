@@ -19,7 +19,7 @@ final class TidalUiSounds {
     private TidalUiSounds() {}
 
     static void play(String id, float volume, float pitch) {
-        play(BuiltInRegistries.SOUND_EVENT.get(ResourceLocation.parse(id)), volume, pitch);
+        play(BuiltInRegistries.SOUND_EVENT.get(new ResourceLocation(id)), volume, pitch);
     }
 
     static void drawTick(float progress) {
@@ -45,12 +45,12 @@ final class TidalUiSounds {
     }
 
     static void lock(boolean wasLocked) {
-        play(wasLocked ? SoundEvents.CHAIN_HIT : SoundEvents.VAULT_CLOSE_SHUTTER, 0.23F, wasLocked ? 1.28F : 1.18F);
+        play(wasLocked ? SoundEvents.CHAIN_HIT : SoundEvents.IRON_TRAPDOOR_CLOSE, 0.23F, wasLocked ? 1.28F : 1.18F);
     }
 
     static void settle(int amount, int hand) {
         SoundEvent sound = amount <= 0 ? SoundEvents.BARREL_CLOSE
-                : hand >= 4 ? SoundEvents.VAULT_INSERT_ITEM : SoundEvents.NOTE_BLOCK_BELL.value();
+                : hand >= 4 ? SoundEvents.EXPERIENCE_ORB_PICKUP : SoundEvents.NOTE_BLOCK_BELL.value();
         play(sound, 0.35F, 1.04F);
     }
 

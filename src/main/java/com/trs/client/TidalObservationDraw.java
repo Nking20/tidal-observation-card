@@ -28,8 +28,8 @@ final class TidalObservationDraw {
     private static final int DRAW_OVERLAY_WIDTH = 620;
     private static final int DRAW_OVERLAY_HEIGHT = 380;
     private static final float DRAW_ITEM_SCALE = 1.5F;
-    private static final ResourceLocation TRIAL_KEY_ID = ResourceLocation.fromNamespaceAndPath("minecraft", "trial_key");
-    private static final ResourceLocation NAUTILUS_SHELL_ID = ResourceLocation.fromNamespaceAndPath("minecraft", "nautilus_shell");
+    private static final ResourceLocation PRISMARINE_SHARD_ID = new ResourceLocation("minecraft", "prismarine_shard");
+    private static final ResourceLocation NAUTILUS_SHELL_ID = new ResourceLocation("minecraft", "nautilus_shell");
     private int drawCardIndex = -1;
     private long drawStartTime;
     private long drawFinishedAtMs;
@@ -227,7 +227,7 @@ final class TidalObservationDraw {
     }
 
     private void renderTrialKeyPointer(GuiGraphics graphics, int centerX, int y) {
-        var item = BuiltInRegistries.ITEM.get(TRIAL_KEY_ID);
+        var item = BuiltInRegistries.ITEM.get(PRISMARINE_SHARD_ID);
         ItemStack pointer = new ItemStack(item);
         if (pointer.isEmpty()) {
             graphics.fill(centerX - 1, y, centerX + 1, y + 24, 0xFFE8D39A);

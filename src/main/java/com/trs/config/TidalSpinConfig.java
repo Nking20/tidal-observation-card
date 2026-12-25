@@ -473,7 +473,7 @@ public final class TidalSpinConfig {
             if (op == 2 && moonPhase == 7) cost--;
             if (op == 3 && moonPhase == 5) cost--;
         }
-        return (int) Math.clamp(cost, 0L, Integer.MAX_VALUE);
+        return (int) Math.max(0L, Math.min(cost, Integer.MAX_VALUE));
     }
 
     public static int orbRangeHintChance() {

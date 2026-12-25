@@ -1,7 +1,7 @@
 package com.trs.client;
 
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
-import net.neoforged.fml.ModList;
+import net.minecraftforge.fml.ModList;
 
 public final class InventoryBottomTabLayout {
     public static final String TRS = "trs";

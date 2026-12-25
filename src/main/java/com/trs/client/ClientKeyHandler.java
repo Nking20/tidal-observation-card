@@ -8,14 +8,14 @@ import com.trs.registry.ModItems;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.color.item.ItemColor;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import com.trs.config.ConfigScope;
-import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
-import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.minecraftforge.client.event.RegisterColorHandlersEvent;
+import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.common.MinecraftForge;
+import com.trs.network.NetworkHandler;
 import org.lwjgl.glfw.GLFW;
 
 public final class ClientKeyHandler {
@@ -31,9 +31,9 @@ public final class ClientKeyHandler {
     public static void init(IEventBus bus) {
         bus.addListener(ClientKeyHandler::onRegisterKeyMappings);
         bus.addListener(ClientKeyHandler::onRegisterItemColors);
-        NeoForge.EVENT_BUS.addListener(ClientKeyHandler::onClientTick);
-        NeoForge.EVENT_BUS.addListener(ClientKeyHandler::onLoggedOut);
-        NeoForge.EVENT_BUS.addListener(InventoryTidalTab::onScreenInit);
+        MinecraftForge.EVENT_BUS.addListener(ClientKeyHandler::onClientTick);
+        MinecraftForge.EVENT_BUS.addListener(ClientKeyHandler::onLoggedOut);
+        MinecraftForge.EVENT_BUS.addListener(InventoryTidalTab::onScreenInit);
     }
 
     public static boolean matchesToggleKey(int keyCode, int scanCode) {
@@ -60,7 +60,8 @@ public final class ClientKeyHandler {
         event.register(voucherColor, ModItems.getVoucherItems());
     }
 
-    private static void onClientTick(ClientTickEvent.Post event) {
+    private static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
         while (TOGGLE_TIDAL_SCREEN.consumeClick()) {
             if (mc.player == null) {
@@ -74,7 +75,7 @@ public final class ClientKeyHandler {
             if (mc.screen != null) {
                 continue;
             }
-            PacketDistributor.sendToServer(new InteractCardPayload(0, 0, 0));
+            NetworkHandler.sendToServer(new InteractCardPayload(0, 0, 0));
         }
     }
 }

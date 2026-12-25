@@ -1,6 +1,6 @@
 # 潮汐观测卡（TRS）
 
-适用于 Minecraft 1.21.1 + NeoForge 的日常风险决策模组。
+适用于 Minecraft 1.20.1 + Forge 的日常风险决策模组。
 
 ## 主要玩法
 
@@ -10,11 +10,11 @@
 
 ## 安装与升级
 
-- Minecraft：1.21.1
-- 模组加载器：NeoForge 21.1.60 或更高的兼容版本
-- Java：21
-- 客户端和服务端都必须安装相同版本的TRS；1.0.24客户端不能连接1.0.28服务端。
-- 从1.0.24升级时建议先备份世界与 `config/trs`，原有物品注册ID和玩家卡牌数据会继续保留。
+- Minecraft：1.20.1
+- 模组加载器：Forge 47.4.0（47.4+ / 47.x；实际构建验证见迁移报告）
+- Java：17
+- 客户端和服务端都必须安装相同 Forge 版 TRS；不能与 NeoForge/1.21.1 版互通。
+- 请先备份世界和 `config/trs`；不要将 1.21.1 世界直接降级到 1.20.1。TRS 使用 1.20.1 原生物品 NBT，数量另存，支持本版本存档恢复。
 
 ## 管理指令
 
@@ -39,3 +39,20 @@
 `/trs config` 默认打开可视化奖励池，点击「其他配置」可通过表单调整通用设置、等级费用、轮转规则和放弃补偿。组内较多的选项可滚动查看。保存成功即生效，保存前会检查文件版本。对旧 `.json5` 保存表单时，文件保留原扩展名和数据项，格式会统一成 JSON，注释会移除。刷新时刻请使用 `trsset` 的 `refresh`，`tidal_levels` 中的旧时刻字段仅为兼容保留。
 
 本项目采用 All Rights Reserved 许可。
+
+## 构建
+
+使用 JDK 17 执行 `./gradlew build`；JEI、AE2、RS 为可选依赖，实际兼容性以对应版本验证为准。
+
+### 云端/无 GUI 服务端验证
+
+```sh
+./gradlew build
+./gradlew runGameTestServer -x downloadAssets -x extractNatives
+python3 scripts/prepare-restart-probe.py
+./gradlew runGameTestServer -x downloadAssets -x extractNatives -PtrsRestartProbe
+```
+
+第一轮生成合成测试玩家的真实 playerdata 文件。第二轮导入该检查点到新的测试服务器进程，验证未领取物品、退款、报价、被动观测进度及背包的持久化。脚本只读取本工程 `run-gametest` 测试世界，不应对实际玩家存档运行。
+
+要让测试进程同时加载可选联动，增加 `-PtrsCompatRuntime`。该配置使用 AE2 Forge 15.4.12、GuideME 20.1.7、RS Forge 1.12.4、JEI Forge 15.75.0.244 及其 Mezz Config 0.7.1。

@@ -1,18 +1,15 @@
 package com.trs.network;
 
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
 /** Acknowledges exactly one draft; failures never replace the client's draft. */
 public record ConfigPoolSaveResultPayload(long requestId, boolean success, String status,
-                                          OpenConfigScreenPayload snapshot) implements CustomPacketPayload {
-    public static final Type<ConfigPoolSaveResultPayload> TYPE =
-            new Type<>(ResourceLocation.fromNamespaceAndPath("trs", "config_pool_save_result"));
-    public static final StreamCodec<RegistryFriendlyByteBuf, ConfigPoolSaveResultPayload> STREAM_CODEC = new StreamCodec<>() {
+                                          OpenConfigScreenPayload snapshot)  {
+
+    public static final PayloadCodec<ConfigPoolSaveResultPayload> STREAM_CODEC = new PayloadCodec<>() {
         @Override
-        public void encode(RegistryFriendlyByteBuf buf, ConfigPoolSaveResultPayload value) {
+        public void encode(FriendlyByteBuf buf, ConfigPoolSaveResultPayload value) {
             buf.writeLong(value.requestId());
             buf.writeBoolean(value.success());
             buf.writeUtf(value.status());
@@ -20,7 +17,7 @@ public record ConfigPoolSaveResultPayload(long requestId, boolean success, Strin
         }
 
         @Override
-        public ConfigPoolSaveResultPayload decode(RegistryFriendlyByteBuf buf) {
+        public ConfigPoolSaveResultPayload decode(FriendlyByteBuf buf) {
             long requestId = buf.readLong();
             boolean success = buf.readBoolean();
             String status = buf.readUtf();
@@ -29,6 +26,4 @@ public record ConfigPoolSaveResultPayload(long requestId, boolean success, Strin
         }
     };
 
-    @Override
-    public Type<? extends CustomPacketPayload> type() { return TYPE; }
 }

@@ -11,7 +11,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Implementation of the Tidal Observation Card item.
@@ -27,7 +26,7 @@ public class TidalObservationCardItem extends Item {
         ItemStack held = player.getItemInHand(hand);
         if (level.isClientSide) {
             if (!player.isShiftKeyDown()) {
-                PacketDistributor.sendToServer(new InteractCardPayload(0, 0, 0));
+                NetworkHandler.sendToServer(new InteractCardPayload(0, 0, 0));
             }
             return InteractionResultHolder.sidedSuccess(held, true);
         }

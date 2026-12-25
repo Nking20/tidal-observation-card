@@ -1,8 +1,8 @@
 {
   // Reward pools support item, experience, effect, currency, tide, and modifier rewards.
   // Entries without a type remain item rewards for compatibility with older configs.
-  // For 1.21.1 enchantments, names, potions, and similar data, prefer components.
-  // Legacy custom NBT can still be written as custom_data or nbt.
+  // Forge 1.20.1 translates supported name/enchantment/potion components into native NBT.
+  // Native NBT can be written as custom_data or nbt. Unsupported components are rejected.
   // Levels 1-3 use gold ingots as the default observe/redeem currency, so these pools do not return gold ingots directly.
   // Levels 4-5 use emeralds as the default currency, so these pools do not return emeralds directly.
   "pool1": [
@@ -74,7 +74,7 @@
     { "item": { "id": "minecraft:wither_skeleton_skull" }, "weight": 4, "count_min": 1, "count_max": 2, "price_min": 7, "price_max": 10 },
     { "item": { "id": "minecraft:nether_star" }, "weight": 2, "count_min": 1, "count_max": 1, "price_min": 9, "price_max": 12 },
     { "type": "modifier", "modifier": "observe_discount", "value": 50, "weight": 2, "count_min": 1, "count_max": 1, "price_min": 8, "price_max": 11 },
-    { "item": { "id": "minecraft:mace" }, "weight": 2, "count_min": 1, "count_max": 1, "price_min": 8, "price_max": 12 },
+    { "item": { "id": "minecraft:diamond_axe" }, "weight": 2, "count_min": 1, "count_max": 1, "price_min": 8, "price_max": 12 },
     { "item": { "id": "minecraft:potion", "components": { "minecraft:custom_name": "{\"text\":\"Tidal Giant Strength Potion\",\"color\":\"dark_red\",\"italic\":false}", "minecraft:potion_contents": { "custom_effects": [ { "id": "minecraft:strength", "amplifier": 3, "duration": 3600, "show_particles": true, "show_icon": true }, { "id": "minecraft:resistance", "amplifier": 1, "duration": 3600, "show_particles": true, "show_icon": true } ] } } }, "weight": 2, "count_min": 1, "count_max": 2, "price_min": 8, "price_max": 12 },
     { "item": { "id": "minecraft:iron_leggings", "components": { "minecraft:custom_name": "{\"text\":\"Tidal Guardian Leggings\",\"color\":\"blue\",\"italic\":false}", "minecraft:enchantments": { "levels": { "minecraft:protection": 5, "minecraft:unbreaking": 3 }, "show_in_tooltip": true } } }, "weight": 2, "count_min": 1, "count_max": 1, "price_min": 8, "price_max": 12 },
     { "item": { "id": "minecraft:stick", "components": { "minecraft:custom_name": "{\"text\":\"Tidal Ebb Rod\",\"color\":\"light_purple\",\"italic\":false}", "minecraft:enchantments": { "levels": { "minecraft:knockback": 8, "minecraft:fire_aspect": 2 }, "show_in_tooltip": true } } }, "weight": 2, "count_min": 1, "count_max": 1, "price_min": 8, "price_max": 12 },

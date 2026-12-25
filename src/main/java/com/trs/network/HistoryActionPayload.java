@@ -1,22 +1,18 @@
 package com.trs.network;
 
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
-public record HistoryActionPayload(int action) implements CustomPacketPayload {
+public record HistoryActionPayload(int action)  {
     public static final int OPEN = 0;
-    public static final Type<HistoryActionPayload> TYPE =
-            new Type<>(ResourceLocation.fromNamespaceAndPath("trs", "history_action"));
-    public static final StreamCodec<RegistryFriendlyByteBuf, HistoryActionPayload> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.VAR_INT, HistoryActionPayload::action,
-            HistoryActionPayload::new
-    );
 
-    @Override
-    public Type<? extends CustomPacketPayload> type() {
-        return TYPE;
-    }
+    public static final PayloadCodec<HistoryActionPayload> STREAM_CODEC = new PayloadCodec<>() {
+        public void encode(FriendlyByteBuf buf, HistoryActionPayload value) {
+            buf.writeVarInt(value.action());
+        }
+        public HistoryActionPayload decode(FriendlyByteBuf buf) {
+            return new HistoryActionPayload(buf.readVarInt());
+        }
+    };
+
 }

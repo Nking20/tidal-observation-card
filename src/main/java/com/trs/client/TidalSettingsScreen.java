@@ -13,7 +13,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.neoforged.neoforge.network.PacketDistributor;
+import com.trs.network.NetworkHandler;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -137,7 +137,7 @@ final class TidalSettingsScreen extends Screen {
             });
             boolean enabled = selected.contains(level);
             button.setTooltip(Tooltip.create(tr(enabled ? "value.true" : "value.false")));
-            if (enabled) button.setMessage(button.getMessage().copy().withColor(0xFFF0AB));
+            if (enabled) button.setMessage(button.getMessage().copy().withStyle(style -> style.withColor(0xFFF0AB)));
         }
     }
 
@@ -311,7 +311,7 @@ final class TidalSettingsScreen extends Screen {
     }
 
     private void moveScroll(int delta) {
-        setScroll(Math.clamp(scroll + delta, 0, maxScroll()));
+        setScroll(net.minecraft.util.Mth.clamp(scroll + delta, 0, maxScroll()));
     }
 
     private int maxScroll() {
@@ -326,13 +326,13 @@ final class TidalSettingsScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double x, double y, double dx, double dy) {
+    public boolean mouseScrolled(double x, double y, double dy) {
         if (scrollbar.dragging() || buttonClick.isArmed()) return true;
         if (x >= left && x < left + sized(PANEL_W) && y >= top + sized(FIRST_ROW_Y) && y < top + sized(202) && dy != 0) {
             moveScroll(dy > 0 ? -1 : 1);
             return true;
         }
-        return super.mouseScrolled(x, y, dx, dy);
+        return super.mouseScrolled(x, y, dy);
     }
 
     @Override
@@ -420,7 +420,7 @@ final class TidalSettingsScreen extends Screen {
         sentAt = Util.getMillis();
         status = tr(saving ? "saving" : "loading");
         updateWidgets();
-        PacketDistributor.sendToServer(new ConfigFilePayloads.Request(file.ordinal(), pending,
+        NetworkHandler.sendToServer(new ConfigFilePayloads.Request(file.ordinal(), pending,
                 saving ? revision : "", saving ? form.serialize() : ""));
     }
 
@@ -466,8 +466,6 @@ final class TidalSettingsScreen extends Screen {
         rewards.reloadRewardTab();
     }
 
-    @Override
-    protected void renderBlurredBackground(float partialTick) {}
 
     @Override
     public boolean isPauseScreen() { return false; }

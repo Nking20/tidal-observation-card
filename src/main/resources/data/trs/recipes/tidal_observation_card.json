@@ -23,7 +23,7 @@
     }
   },
   "result": {
-    "id": "trs:tidal_observation_card",
-    "count": 1
+    "count": 1,
+    "item": "trs:tidal_observation_card"
   }
 }

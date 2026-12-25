@@ -41,7 +41,7 @@ import java.util.stream.Collectors;
 
 @JeiPlugin
 public final class TrsJeiPlugin implements IModPlugin, ISimpleRecipeManagerPlugin<TrsJeiPlugin.Entry> {
-    private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(TRSMod.MODID, "tidal_observation");
+    private static final ResourceLocation ID = new ResourceLocation(TRSMod.MODID, "tidal_observation");
     private static final RecipeType<Entry> TYPE = new RecipeType<>(ID, Entry.class);
     private static final Snapshot EMPTY = new Snapshot(List.of(), Map.of(), Map.of());
     private static IJeiRuntime runtime;

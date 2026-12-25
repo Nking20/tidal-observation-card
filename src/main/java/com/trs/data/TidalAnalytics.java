@@ -101,7 +101,7 @@ public final class TidalAnalytics {
     private static void appendObservation(ServerPlayer player, String action, int cardIndex, int level, ItemStack stack, int count, int price, int spinHand) {
         ensureLoaded();
         ResourceLocation id = stack == null || stack.isEmpty()
-                ? ResourceLocation.fromNamespaceAndPath("minecraft", "air")
+                ? new ResourceLocation("minecraft", "air")
                 : BuiltInRegistries.ITEM.getKey(stack.getItem());
         String line = csv(
                 Instant.now().toString(),

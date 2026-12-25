@@ -1,9 +1,6 @@
 package com.trs.network;
 
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
 /**
@@ -11,7 +8,7 @@ import net.minecraft.resources.ResourceLocation;
  * carries the index of the card being interacted with, the action to perform
  * and the level associated with the action (for preview and confirm actions).
  */
-public record InteractCardPayload(int cardIndex, int action, int level, long viewToken, long requestId) implements CustomPacketPayload {
+public record InteractCardPayload(int cardIndex, int action, int level, long viewToken, long requestId)  {
     public static final int ACTION_CLOSE = 8;
 
     public InteractCardPayload(int cardIndex, int action, int level) {
@@ -32,21 +29,20 @@ public record InteractCardPayload(int cardIndex, int action, int level, long vie
     }
 
     /** Unique type identifier for this payload. */
-    public static final Type<InteractCardPayload> TYPE =
-            new Type<>(ResourceLocation.fromNamespaceAndPath("trs", "interact_card"));
+
 
     /** Stream codec describing how to encode and decode this payload. */
-    public static final StreamCodec<RegistryFriendlyByteBuf, InteractCardPayload> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.VAR_INT, InteractCardPayload::cardIndex,
-            ByteBufCodecs.VAR_INT, InteractCardPayload::action,
-            ByteBufCodecs.VAR_INT, InteractCardPayload::level,
-            ByteBufCodecs.VAR_LONG, InteractCardPayload::viewToken,
-            ByteBufCodecs.VAR_LONG, InteractCardPayload::requestId,
-            InteractCardPayload::new
-    );
+    public static final PayloadCodec<InteractCardPayload> STREAM_CODEC = new PayloadCodec<>() {
+        public void encode(FriendlyByteBuf buf, InteractCardPayload value) {
+            buf.writeVarInt(value.cardIndex());
+            buf.writeVarInt(value.action());
+            buf.writeVarInt(value.level());
+            buf.writeVarLong(value.viewToken());
+            buf.writeVarLong(value.requestId());
+        }
+        public InteractCardPayload decode(FriendlyByteBuf buf) {
+            return new InteractCardPayload(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarLong(), buf.readVarLong());
+        }
+    };
 
-    @Override
-    public Type<? extends CustomPacketPayload> type() {
-        return TYPE;
-    }
 }

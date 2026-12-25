@@ -1,0 +1,5 @@
+Repository: https://github.com/Nking20/tidal-observation-card
+Base: 8efd72ce658e1f47c3039679ab327306c88af1dc
+Version: 1.3.2b
+Target: Minecraft 1.20.1, Forge 47.4.0, Java 17, Gradle 8.8
+Build: ./gradlew build

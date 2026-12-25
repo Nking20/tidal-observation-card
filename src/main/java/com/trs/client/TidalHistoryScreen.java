@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.IdentityHashMap;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.core.RegistryAccess;
 
 /** Player-facing recent redeem, abandon and spin results. */
 public final class TidalHistoryScreen extends Screen {
@@ -69,9 +68,6 @@ public final class TidalHistoryScreen extends Screen {
         computeLayout();
     }
 
-    @Override
-    protected void renderBlurredBackground(float partialTick) {
-    }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
@@ -202,10 +198,10 @@ public final class TidalHistoryScreen extends Screen {
     Screen returnScreen() { return returnScreen; }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollY) {
         int pages = Math.max(1, (payload.entries().size() + PAGE_SIZE - 1) / PAGE_SIZE);
         page = Math.max(0, Math.min(pages - 1, page - (int) Math.signum(scrollY)));
-        return pages > 1 || super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        return pages > 1 || super.mouseScrolled(mouseX, mouseY, scrollY);
     }
 
     @Override
@@ -221,9 +217,7 @@ public final class TidalHistoryScreen extends Screen {
     }
 
     private static ItemStack stack(CompoundTag tag, int count) {
-        Minecraft mc = Minecraft.getInstance();
-        var registries = mc.getConnection() != null ? mc.getConnection().registryAccess() : RegistryAccess.EMPTY;
-        ItemStack stack = ItemStack.parseOptional(registries, tag);
+        ItemStack stack = ItemStack.of(tag);
         if (!stack.isEmpty()) stack.setCount(Math.max(1, count));
         return stack;
     }
@@ -302,7 +296,7 @@ public final class TidalHistoryScreen extends Screen {
     }
 
     private static ResourceLocation texture(String path) {
-        return ResourceLocation.fromNamespaceAndPath("trs", "textures/" + path + ".png");
+        return new ResourceLocation("trs", "textures/" + path + ".png");
     }
 
     private void blitVerticalThreeSlice(GuiGraphics graphics, ResourceLocation texture, int x, int y, int width, int height,

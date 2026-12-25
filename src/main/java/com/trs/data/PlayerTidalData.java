@@ -127,7 +127,7 @@ public class PlayerTidalData {
         for (ItemStack stack : pendingItems) {
             CompoundTag entry = new CompoundTag();
             entry.putInt("Count", stack.getCount());
-            entry.put("Item", stack.copyWithCount(1).save(registries));
+            entry.put("Item", stack.copyWithCount(1).save(new CompoundTag()));
             items.add(entry);
         }
         tag.put("PendingItems", items);
@@ -207,7 +207,7 @@ public class PlayerTidalData {
         ListTag items = tag.getList("PendingItems", Tag.TAG_COMPOUND);
         for (int i = 0; i < items.size(); i++) {
             CompoundTag entry = items.getCompound(i);
-            ItemStack item = ItemStack.parseOptional(registries, entry.getCompound("Item"));
+            ItemStack item = ItemStack.of( entry.getCompound("Item"));
             int count = entry.getInt("Count");
             if (!item.isEmpty() && count > 0 && count <= com.trs.config.TidalPoolsConfig.MAX_PRICE) {
                 data.pendingItems.add(item.copyWithCount(count));
@@ -260,7 +260,7 @@ public class PlayerTidalData {
 
     public void spendPassiveInterval(long interval) {
         // A shorter interval after reload must not produce a backlog of instant reveals.
-        passiveObserveOnlineSeconds = Math.clamp(passiveObserveOnlineSeconds - interval, 0L, interval - 1L);
+        passiveObserveOnlineSeconds = Math.max(0L, Math.min(interval - 1L, passiveObserveOnlineSeconds - interval));
     }
 
     public void queueItems(ItemStack stack) {
@@ -318,9 +318,9 @@ public class PlayerTidalData {
 
         private static RecentResult fromTag(CompoundTag tag, HolderLookup.Provider registries) {
             ItemStack primary = tag.contains("Primary", Tag.TAG_COMPOUND)
-                    ? ItemStack.parseOptional(registries, tag.getCompound("Primary")) : ItemStack.EMPTY;
+                    ? ItemStack.of( tag.getCompound("Primary")) : ItemStack.EMPTY;
             ItemStack secondary = tag.contains("Secondary", Tag.TAG_COMPOUND)
-                    ? ItemStack.parseOptional(registries, tag.getCompound("Secondary")) : ItemStack.EMPTY;
+                    ? ItemStack.of( tag.getCompound("Secondary")) : ItemStack.EMPTY;
             if (!primary.isEmpty() && tag.contains("PrimaryCount", Tag.TAG_INT)) {
                 primary.setCount(Math.max(1, tag.getInt("PrimaryCount")));
             }
@@ -335,7 +335,7 @@ public class PlayerTidalData {
         private static Tag saveDisplayPrototype(ItemStack stack, HolderLookup.Provider registries) {
             ItemStack prototype = stack.copy();
             prototype.setCount(1);
-            return prototype.saveOptional(registries);
+            return prototype.save(new CompoundTag());
         }
     }
 }

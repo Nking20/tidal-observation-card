@@ -8,8 +8,6 @@ import java.util.Map;
 import java.util.IdentityHashMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.client.Minecraft;
-import net.minecraft.core.RegistryAccess;
 
 /**
  * Client‑side storage for the tidal observation card UI. When the server
@@ -181,11 +179,7 @@ public final class TidalClientData {
     }
 
     public static ItemStack displayItem(CompoundTag tag) {
-        return DISPLAY_ITEMS.computeIfAbsent(tag, item -> {
-            Minecraft mc = Minecraft.getInstance();
-            var registries = mc.getConnection() != null ? mc.getConnection().registryAccess() : RegistryAccess.EMPTY;
-            return ItemStack.parseOptional(registries, item);
-        }).copy();
+        return DISPLAY_ITEMS.computeIfAbsent(tag, ItemStack::of).copy();
     }
 
     // Prevent instantiation

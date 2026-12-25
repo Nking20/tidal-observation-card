@@ -17,7 +17,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.neoforged.neoforge.network.PacketDistributor;
+import com.trs.network.NetworkHandler;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -114,9 +114,6 @@ public final class TidalConfigScreen extends Screen {
         rebuildWidgets();
     }
 
-    @Override
-    protected void renderBlurredBackground(float partialTick) {
-    }
 
     private void computeLayout() {
         float availableWidth = Math.max(1, width - MARGIN_X * 2);
@@ -286,7 +283,7 @@ public final class TidalConfigScreen extends Screen {
             status = "screen.trs.config.unsaved_level";
             return;
         }
-        PacketDistributor.sendToServer(oldAction(ConfigEditorActionPayload.ACTION_SELECT_LEVEL, targetLevel));
+        NetworkHandler.sendToServer(oldAction(ConfigEditorActionPayload.ACTION_SELECT_LEVEL, targetLevel));
     }
 
     private void addBlank() {
@@ -336,7 +333,7 @@ public final class TidalConfigScreen extends Screen {
             rebuildWidgetsKeepingSearch();
             return;
         }
-        PacketDistributor.sendToServer(oldAction(ConfigEditorActionPayload.ACTION_RELOAD, level));
+        NetworkHandler.sendToServer(oldAction(ConfigEditorActionPayload.ACTION_RELOAD, level));
     }
 
     private void savePool() {
@@ -365,7 +362,7 @@ public final class TidalConfigScreen extends Screen {
             ));
         }
         EditorSaveState.Attempt attempt = saveState.beginSave();
-        PacketDistributor.sendToServer(new SaveConfigPoolPayload(level, payloadEntries, selectedPosition, attempt.id(), attempt.revision()));
+        NetworkHandler.sendToServer(new SaveConfigPoolPayload(level, payloadEntries, selectedPosition, attempt.id(), attempt.revision()));
         status = "screen.trs.config.saving";
         rebuildWidgetsKeepingSearch();
     }
@@ -630,7 +627,7 @@ public final class TidalConfigScreen extends Screen {
         recess(graphics, LIST_X - 1, LIST_Y - 1, LIST_W + 2, VISIBLE_ROWS * ROW_H + 1);
         List<Integer> filtered = filteredPositions();
         int maxScroll = Math.max(0, filtered.size() - VISIBLE_ROWS);
-        listScroll = Math.clamp(listScroll, 0, maxScroll);
+        listScroll = net.minecraft.util.Mth.clamp(listScroll, 0, maxScroll);
 
         for (int row = 0; row < VISIBLE_ROWS && listScroll + row < filtered.size(); row++) {
             int position = filtered.get(listScroll + row);
@@ -827,7 +824,7 @@ public final class TidalConfigScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollY) {
         int x = lx(mouseX);
         int y = ly(mouseY);
         if (pickerBar.dragging() || listBar.dragging()) return true;
@@ -841,7 +838,7 @@ public final class TidalConfigScreen extends Screen {
             listScroll = Math.max(0, Math.min(Math.max(0, filteredPositions().size() - VISIBLE_ROWS), listScroll + delta));
             return true;
         }
-        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        return super.mouseScrolled(mouseX, mouseY, scrollY);
     }
 
     @Override
@@ -901,7 +898,7 @@ public final class TidalConfigScreen extends Screen {
     }
 
     void reloadRewardTab() {
-        PacketDistributor.sendToServer(oldAction(ConfigEditorActionPayload.ACTION_SELECT_LEVEL, level));
+        NetworkHandler.sendToServer(oldAction(ConfigEditorActionPayload.ACTION_SELECT_LEVEL, level));
     }
 
     private ConfigEditorActionPayload oldAction(int action, int targetLevel) {

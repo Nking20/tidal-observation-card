@@ -1,9 +1,7 @@
 package com.trs.network;
 
 import com.mojang.logging.LogUtils;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.mojang.serialization.JsonOps;
 import com.trs.config.ConfigJson5;
 import com.trs.config.TidalLevelsConfig;
 import com.trs.config.TidalPoolsConfig;
@@ -26,9 +24,8 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.commands.Commands;
-import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforge.event.RegisterCommandsEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.minecraftforge.fml.loading.FMLPaths;
+import net.minecraftforge.event.RegisterCommandsEvent;
 import org.slf4j.Logger;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -180,14 +177,14 @@ final class TidalAdminHandler {
                 validateEditableReward(editable);
                 entries.add(editable);
             }
-            TidalPoolsConfig.replaceRewardPool(poolsPath, level, entries, player.registryAccess());
+            TidalPoolsConfig.replaceRewardPool(poolsPath, level, entries, player.level().registryAccess());
             if (reloadConfigs(player.createCommandSourceStack()) == 0) {
                 sendSaveFailure(player, payload.requestId(), "screen.trs.config.reload_failed");
                 return;
             }
             int selected = Math.max(0, Math.min(payload.selectedPosition(), entries.size() - 1));
             OpenConfigScreenPayload snapshot = configEditorSnapshot(player, level, "OK", Math.max(0, selected - 4), selected);
-            PacketDistributor.sendToPlayer(player, new ConfigPoolSaveResultPayload(payload.requestId(), true, "OK", snapshot));
+            NetworkHandler.sendToPlayer(player, new ConfigPoolSaveResultPayload(payload.requestId(), true, "OK", snapshot));
         } catch (Exception ex) {
             LOGGER.warn("Failed to apply TRS reward-pool draft", ex);
             sendSaveFailure(player, payload.requestId(), ex.getMessage() == null ? "Failed" : ex.getMessage());
@@ -195,7 +192,7 @@ final class TidalAdminHandler {
     }
 
     static void sendSaveFailure(ServerPlayer player, long requestId, String status) {
-        PacketDistributor.sendToPlayer(player, new ConfigPoolSaveResultPayload(requestId, false, status, null));
+        NetworkHandler.sendToPlayer(player, new ConfigPoolSaveResultPayload(requestId, false, status, null));
     }
 
 
@@ -271,7 +268,7 @@ final class TidalAdminHandler {
 
     private static void sendConfigEditor(ServerPlayer player, int level, String status, int scrollOffset, int selectedEntryIndex) {
         sendConfigSync(player);
-        PacketDistributor.sendToPlayer(player, configEditorSnapshot(player, level, status, scrollOffset, selectedEntryIndex));
+        NetworkHandler.sendToPlayer(player, configEditorSnapshot(player, level, status, scrollOffset, selectedEntryIndex));
     }
 
     private static OpenConfigScreenPayload configEditorSnapshot(ServerPlayer player, int level, String status,
@@ -339,7 +336,7 @@ final class TidalAdminHandler {
     private static List<OpenConfigScreenPayload.InventoryItemPayload> collectInventoryItems(ServerPlayer player) {
         List<OpenConfigScreenPayload.InventoryItemPayload> items = new ArrayList<>();
         for (int slot = 0; slot < player.getInventory().items.size(); slot++) {
-            addInventorySlot(slot, player.getInventory().items.get(slot), player.registryAccess(), items);
+            addInventorySlot(slot, player.getInventory().items.get(slot), player.level().registryAccess(), items);
         }
         return items;
     }
@@ -350,36 +347,16 @@ final class TidalAdminHandler {
             return;
         }
         ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        String componentsJson = itemComponentsJson(stack, registries);
-        items.add(new OpenConfigScreenPayload.InventoryItemPayload(slot, itemId.toString(), stack.getHoverName().getString(), stack.getCount(), componentsJson, itemCustomDataJson(componentsJson)));
+        String customDataJson = itemCustomDataJson(stack);
+        items.add(new OpenConfigScreenPayload.InventoryItemPayload(slot, itemId.toString(), stack.getHoverName().getString(), stack.getCount(), "", customDataJson));
     }
 
-    private static String itemComponentsJson(ItemStack stack, HolderLookup.Provider registries) {
-        if (stack.isEmpty() || registries == null) {
-            return "";
-        }
-        return ItemStack.CODEC
-                .encodeStart(registries.createSerializationContext(JsonOps.INSTANCE), stack)
-                .result()
-                .filter(JsonElement::isJsonObject)
-                .map(JsonElement::getAsJsonObject)
-                .filter(json -> json.has("components") && json.get("components").isJsonObject())
-                .map(json -> json.getAsJsonObject("components").toString())
-                .orElse("");
-    }
-
-    private static String itemCustomDataJson(String componentsJson) {
-        if (componentsJson == null || componentsJson.isBlank()) {
-            return "";
-        }
-        try {
-            JsonObject components = com.google.gson.JsonParser.parseString(componentsJson).getAsJsonObject();
-            if (components.has("minecraft:custom_data") && components.get("minecraft:custom_data").isJsonObject()) {
-                return components.getAsJsonObject("minecraft:custom_data").toString();
-            }
-        } catch (Exception ignored) {
-        }
-        return "";
+    /** Native 1.20.1 NBT is preserved losslessly under a JSON wrapper. */
+    private static String itemCustomDataJson(ItemStack stack) {
+        if (!stack.hasTag()) return "";
+        JsonObject wrapper = new JsonObject();
+        wrapper.addProperty("__trs_snbt", stack.getTag().toString());
+        return wrapper.toString();
     }
 
     private static int clampLevel(int level) {

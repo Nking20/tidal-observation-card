@@ -70,7 +70,7 @@ public class CardData {
         this.previewLevel = -1;
         this.revealedLevel = tag.getInt("RevealedLevel");
         if (tag.contains("Item", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
-            this.revealedItem = net.minecraft.world.item.ItemStack.parseOptional(registries, tag.getCompound("Item"));
+            this.revealedItem = net.minecraft.world.item.ItemStack.of( tag.getCompound("Item"));
         } else {
             this.revealedItem = net.minecraft.world.item.ItemStack.EMPTY;
         }
@@ -98,7 +98,7 @@ public class CardData {
         if (!this.revealedItem.isEmpty()) {
             ItemStack displayPrototype = this.revealedItem.copy();
             displayPrototype.setCount(1);
-            tag.put("Item", displayPrototype.saveOptional(registries));
+            tag.put("Item", displayPrototype.save(new net.minecraft.nbt.CompoundTag()));
         }
         tag.putString("RewardType", this.rewardType == null || this.rewardType.isBlank() ? "item" : this.rewardType);
         if (this.rewardTarget != null && !this.rewardTarget.isBlank()) tag.putString("RewardTarget", this.rewardTarget);

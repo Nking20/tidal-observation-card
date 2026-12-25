@@ -9,10 +9,9 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.client.event.ScreenEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.minecraftforge.client.event.ScreenEvent;
+import com.trs.network.NetworkHandler;
 
-import java.time.Duration;
 
 public final class InventoryTidalTab {
     private static final int COLLAPSED_HEIGHT = 4;
@@ -26,8 +25,8 @@ public final class InventoryTidalTab {
     public static void onScreenInit(ScreenEvent.Init.Post event) {
         if (!(event.getScreen() instanceof InventoryScreen screen)) return;
 
-        Button button = Button.builder(Component.empty(), ignored ->
-                        PacketDistributor.sendToServer(new InteractCardPayload(0, 0, 0)))
+        Button.Builder builder = Button.builder(Component.empty(), ignored ->
+                        NetworkHandler.sendToServer(new InteractCardPayload(0, 0, 0)))
                 .createNarration(ignored -> Component.translatable("button.trs.open_tidal_observation"))
                 .tooltip(Tooltip.create(Component.translatable("tooltip.trs.open_tidal_observation")))
                 .bounds(
@@ -35,9 +34,9 @@ public final class InventoryTidalTab {
                         InventoryBottomTabLayout.y(screen),
                         InventoryBottomTabLayout.TAB_WIDTH,
                         InventoryBottomTabLayout.TAB_HEIGHT
-                )
-                .build(builder -> new TidalTabButton(builder, screen));
-        button.setTooltipDelay(Duration.ofMillis(SLIDE_DURATION_MS + 40L));
+                );
+        Button button = new TidalTabButton(builder, screen);
+        button.setTooltipDelay((int) (SLIDE_DURATION_MS + 40L));
         event.addListener(button);
     }
 

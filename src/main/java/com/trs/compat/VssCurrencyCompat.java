@@ -2,14 +2,14 @@ package com.trs.compat;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.fml.ModList;
+import net.minecraftforge.fml.ModList;
 
 import java.lang.reflect.Method;
 
 /** Optional bridge to ViScriptShop. No VSS classes are linked at compile time. */
 public final class VssCurrencyCompat {
-    public static final ResourceLocation MONEY_ID = ResourceLocation.fromNamespaceAndPath("viscript_shop", "money");
-    private static final ResourceLocation SHORT_MONEY_ID = ResourceLocation.fromNamespaceAndPath("vss", "money");
+    public static final ResourceLocation MONEY_ID = new ResourceLocation("viscript_shop", "money");
+    private static final ResourceLocation SHORT_MONEY_ID = new ResourceLocation("vss", "money");
     private static Method getMoney;
     private static Method removeMoney;
     private static Method addMoney;

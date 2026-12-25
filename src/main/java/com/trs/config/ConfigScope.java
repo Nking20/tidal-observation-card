@@ -1,14 +1,14 @@
 package com.trs.config;
 
-import net.neoforged.fml.LogicalSide;
-import net.neoforged.fml.loading.FMLEnvironment;
-import net.neoforged.fml.util.thread.EffectiveSide;
+import net.minecraftforge.fml.LogicalSide;
+import net.minecraftforge.fml.loading.FMLEnvironment;
+import net.minecraftforge.fml.util.thread.EffectiveSide;
 
 public final class ConfigScope {
     private ConfigScope() {}
 
     public static boolean useRemoteView() {
-        return FMLEnvironment.dist == net.neoforged.api.distmarker.Dist.CLIENT
+        return FMLEnvironment.dist == net.minecraftforge.api.distmarker.Dist.CLIENT
                 && EffectiveSide.get() == LogicalSide.CLIENT;
     }
 

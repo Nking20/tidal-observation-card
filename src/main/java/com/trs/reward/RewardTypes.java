@@ -2,7 +2,6 @@ package com.trs.reward;
 
 import com.trs.api.currency.TidalCurrencyApi;
 import com.trs.currency.CurrencyRef;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -102,7 +101,7 @@ public final class RewardTypes {
                 return ItemStack.EMPTY;
             }
         }
-        stack.set(DataComponents.CUSTOM_NAME, name);
+        stack.setHoverName(name);
         return stack;
     }
 }

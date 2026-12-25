@@ -1,18 +1,12 @@
 package com.trs.compat;
 
 import com.mojang.logging.LogUtils;
-import com.refinedmods.refinedstorage.api.core.Action;
-import com.refinedmods.refinedstorage.api.network.Network;
-import com.refinedmods.refinedstorage.api.network.energy.EnergyNetworkComponent;
-import com.refinedmods.refinedstorage.api.network.storage.StorageNetworkComponent;
-import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-import com.refinedmods.refinedstorage.common.Platform;
-import com.refinedmods.refinedstorage.common.api.RefinedStorageApi;
-import com.refinedmods.refinedstorage.common.api.security.SecurityHelper;
-import com.refinedmods.refinedstorage.common.api.storage.PlayerActor;
-import com.refinedmods.refinedstorage.common.api.support.network.item.NetworkItemContext;
-import com.refinedmods.refinedstorage.common.security.BuiltinPermission;
-import com.refinedmods.refinedstorage.common.support.slotreference.InventorySlotReferenceProvider;
+import com.refinedmods.refinedstorage.RS;
+import com.refinedmods.refinedstorage.api.network.INetwork;
+import com.refinedmods.refinedstorage.api.network.IWirelessTransmitter;
+import com.refinedmods.refinedstorage.api.network.security.Permission;
+import com.refinedmods.refinedstorage.api.util.Action;
+import com.refinedmods.refinedstorage.item.WirelessGridItem;
 import com.trs.data.PaymentTransaction;
 import com.trs.data.RewardDelivery;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -20,63 +14,85 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.Items;
-import net.neoforged.fml.ModList;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.energy.IEnergyStorage;
+import net.minecraftforge.fml.ModList;
 
-import java.util.HashSet;
-import java.util.Set;
-
+/** Refined Storage 1.12.x wireless network payment. No UI or network session is opened. */
 public final class RsItemPayment {
     private static final String MOD_ID = "refinedstorage";
-    private static final ResourceLocation GRID = ResourceLocation.fromNamespaceAndPath(MOD_ID, "wireless_grid");
-    private static final ResourceLocation CREATIVE_GRID = ResourceLocation.fromNamespaceAndPath(MOD_ID, "creative_wireless_grid");
+    private static final ResourceLocation GRID = new ResourceLocation(MOD_ID, "wireless_grid");
+    private static final ResourceLocation CREATIVE_GRID = new ResourceLocation(MOD_ID, "creative_wireless_grid");
 
     private RsItemPayment() {}
-
     public static boolean mayPayFromTerminal(Player player) {
         if (!ModList.get().isLoaded(MOD_ID)) return false;
-        return player.getInventory().items.stream().anyMatch(RsItemPayment::isGrid)
-                || isGrid(player.getOffhandItem());
+        return player.getInventory().items.stream().anyMatch(RsItemPayment::isGrid) || isGrid(player.getOffhandItem());
     }
-
     private static boolean isGrid(ItemStack stack) {
         if (stack.isEmpty()) return false;
         var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         return GRID.equals(id) || CREATIVE_GRID.equals(id);
     }
-
     public static int available(ServerPlayer player, ItemStack item) {
-        return mayPayFromTerminal(player) ? Loaded.available(player, item) : 0;
+        return mayPayFromTerminal(player) ? Loaded.quote(player, item, Integer.MAX_VALUE).available() : 0;
     }
-
     public static PaymentTransaction withdraw(ServerPlayer player, ItemStack item, int amount) {
         return mayPayFromTerminal(player) ? Loaded.withdraw(player, item, amount) : null;
     }
 
     private static final class Loaded {
-        private static final RefinedStorageApi API = RefinedStorageApi.INSTANCE;
-        private static final InventorySlotReferenceProvider SLOTS = new InventorySlotReferenceProvider();
+        private record Quote(INetwork network, IEnergyStorage energy, int energyCost, int available) {}
+        private static Quote quote(ServerPlayer player, ItemStack item, int amount) {
+            Quote[] best = {new Quote(null, null, 0, 0)};
+            var items = player.getInventory().items;
+            for (int i = 0; i <= items.size(); i++) {
+                ItemStack stack = i == items.size() ? player.getOffhandItem() : items.get(i);
+                if (!isGrid(stack) || !(stack.getItem() instanceof WirelessGridItem grid)) continue;
+                boolean usesEnergy = RS.SERVER_CONFIG.getWirelessGrid().getUseEnergy()
+                        && grid.getType() != WirelessGridItem.Type.CREATIVE;
+                int cost = usesEnergy ? RS.SERVER_CONFIG.getWirelessGrid().getExtractUsage() : 0;
+                IEnergyStorage energy = usesEnergy ? stack.getCapability(ForgeCapabilities.ENERGY).orElse(null) : null;
+                if (usesEnergy && (energy == null || energy.getEnergyStored() <= RS.SERVER_CONFIG.getWirelessGrid().getOpenUsage()
+                        || energy.extractEnergy(cost, true) != cost)) continue;
+                grid.applyNetwork(player.server, stack, network -> {
+                    if (!canExtract(player, network)) return;
+                    int available = network.extractItem(item, amount, Action.SIMULATE).getCount();
+                    if (available > best[0].available()) best[0] = new Quote(network, energy, cost, available);
+                }, error -> {});
+                if (best[0].available() >= amount) break;
+            }
+            return best[0];
+        }
 
-        private static int available(ServerPlayer player, ItemStack item) {
-            var resource = API.getItemResourceFactory().create(item).orElse(null);
-            if (resource == null) return 0;
-            return (int) findPayment(player, resource.resource(), Integer.MAX_VALUE, false).available();
+        private static boolean canExtract(ServerPlayer player, INetwork network) {
+            if (!network.canRun() || !network.getSecurityManager().hasPermission(Permission.MODIFY, player)
+                    || !network.getSecurityManager().hasPermission(Permission.EXTRACT, player)) return false;
+            // Same active-transmitter, dimension and spherical-range rule as NetworkItemManager.open.
+            for (var entry : network.getNodeGraph().all()) {
+                var node = entry.getNode();
+                if (node instanceof IWirelessTransmitter transmitter && node.isActive()
+                        && transmitter.getDimension().equals(player.level().dimension())) {
+                    var origin = transmitter.getOrigin();
+                    double dx = origin.getX() - player.getX();
+                    double dy = origin.getY() - player.getY();
+                    double dz = origin.getZ() - player.getZ();
+                    if (Math.sqrt(dx * dx + dy * dy + dz * dz) < transmitter.getRange()) return true;
+                }
+            }
+            return false;
         }
 
         private static PaymentTransaction withdraw(ServerPlayer player, ItemStack item, int amount) {
-            var resource = API.getItemResourceFactory().create(item).orElse(null);
-            if (resource == null) return null;
-            Quote quote = findPayment(player, resource.resource(), amount, true);
-            if (quote.available() < amount) return null;
-            PlayerActor actor = new PlayerActor(player);
-            ResourceKey key = resource.resource();
-            long removed = quote.storage().extract(key, amount, Action.EXECUTE, actor);
-            PaymentTransaction payment = new PaymentTransaction(() -> refund(player, item, key, quote, actor, removed));
+            Quote quote = quote(player, item, amount);
+            if (quote.network() == null || quote.available() < amount || !canExtract(player, quote.network())) return null;
+            ItemStack removed = quote.network().extractItem(item, amount, Action.PERFORM);
+            if (removed.isEmpty()) return null;
+            PaymentTransaction payment = new PaymentTransaction(() -> refund(player, quote.network(), removed));
             boolean paid = false;
             try {
-                if (removed != amount) return null;
-                quote.context().drainEnergy(Platform.INSTANCE.getConfig().getWirelessGrid().getExtractEnergyUsage());
+                if (removed.getCount() != amount || !ItemStack.isSameItemSameTags(item, removed)) return null;
+                if (quote.energyCost() > 0 && quote.energy().extractEnergy(quote.energyCost(), false) != quote.energyCost()) return null;
                 player.getInventory().setChanged();
                 paid = true;
                 return payment;
@@ -85,50 +101,18 @@ public final class RsItemPayment {
             }
         }
 
-        private static Quote findPayment(ServerPlayer player, ResourceKey key, int amount, boolean exact) {
-            Set<Item> terminals = new HashSet<>();
-            terminals.add(BuiltInRegistries.ITEM.get(GRID));
-            terminals.add(BuiltInRegistries.ITEM.get(CREATIVE_GRID));
-            terminals.remove(Items.AIR);
-            var actor = new PlayerActor(player);
-            Quote best = new Quote(null, null, null, 0);
-            for (var slot : SLOTS.find(player, terminals)) {
-                ItemStack stack = slot.resolve(player).orElse(ItemStack.EMPTY);
-                if (!isGrid(stack)) continue;
-                NetworkItemContext context = API.getNetworkItemHelper().createContext(stack, player, slot);
-                if (!context.isActive()) continue;
-                // The standard resolver enforces binding, loaded chunks and transmitter coverage.
-                Network network = context.resolveNetwork().orElse(null);
-                if (network == null || !isPowered(network)
-                        || !SecurityHelper.isAllowed(player, BuiltinPermission.OPEN, network)
-                        || !SecurityHelper.isAllowed(player, BuiltinPermission.EXTRACT, network)) continue;
-                var storage = network.getComponent(StorageNetworkComponent.class);
-                long available = storage.extract(key, amount, Action.SIMULATE, actor);
-                if (available >= amount && exact) return new Quote(network, storage, context, available);
-                if (available > best.available()) best = new Quote(network, storage, context, available);
-            }
-            return best;
-        }
-
-        private static boolean isPowered(Network network) {
-            return !API.isEnergyRequired() || network.getComponent(EnergyNetworkComponent.class).getStored() > 0;
-        }
-
-        private static void refund(ServerPlayer player, ItemStack item, ResourceKey key, Quote quote,
-                                   PlayerActor actor, long remaining) {
-            if (remaining <= 0) return;
+        private static void refund(ServerPlayer player, INetwork network, ItemStack removed) {
+            ItemStack remaining = removed.copy();
             try {
-                if (quote.context().resolveNetwork().orElse(null) == quote.network()
-                        && SecurityHelper.isAllowed(player, BuiltinPermission.INSERT, quote.network())) {
-                    remaining -= quote.storage().insert(key, remaining, Action.EXECUTE, actor);
+                if (network.canRun() && network.getSecurityManager().hasPermission(Permission.INSERT, player)) {
+                    remaining = network.insertItem(remaining, remaining.getCount(), Action.PERFORM);
                 }
             } catch (RuntimeException ex) {
-                LogUtils.getLogger().warn("Unable to return TRS payment to RS for {}", player.getUUID(), ex);
+                LogUtils.getLogger().error("RS refund outcome uncertain for {}", player.getUUID(), ex);
+                // Do not duplicate a potentially successful partial insert.
+                throw new IllegalStateException("RS refund outcome uncertain", ex);
             }
-            if (remaining > 0) RewardDelivery.giveOrQueue(player, item.copyWithCount((int) remaining));
+            if (!remaining.isEmpty()) RewardDelivery.giveOrQueue(player, remaining);
         }
-
-        private record Quote(Network network, StorageNetworkComponent storage,
-                             NetworkItemContext context, long available) {}
     }
 }

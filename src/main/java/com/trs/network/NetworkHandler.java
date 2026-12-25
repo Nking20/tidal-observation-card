@@ -23,19 +23,26 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.fml.loading.FMLEnvironment;
-import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.server.ServerStoppingEvent;
-import net.neoforged.neoforge.event.server.ServerStartingEvent;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import net.neoforged.neoforge.event.RegisterCommandsEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
-import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+import net.minecraftforge.fml.loading.FMLEnvironment;
+import net.minecraftforge.fml.loading.FMLPaths;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
+import net.minecraftforge.event.server.ServerStartingEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.event.RegisterCommandsEvent;
 import org.slf4j.Logger;
+import net.minecraftforge.network.NetworkRegistry;
+import net.minecraftforge.network.simple.SimpleChannel;
+import net.minecraftforge.network.NetworkDirection;
+import net.minecraftforge.network.NetworkEvent;
+import net.minecraftforge.network.PacketDistributor;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.FriendlyByteBuf;
+import io.netty.buffer.Unpooled;
+import java.util.Arrays;
+import java.util.function.BiConsumer;
+import java.util.concurrent.CompletableFuture;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -62,27 +69,199 @@ public final class NetworkHandler {
 
     private NetworkHandler() {}
 
-    /** Registers common/server payloads on the mod event bus. */
-    public static void registerPayloads(final RegisterPayloadHandlersEvent event) {
-        final PayloadRegistrar registrar = event.registrar("20");
-        registrar.playToClient(ConfigPoolSaveResultPayload.TYPE, ConfigPoolSaveResultPayload.STREAM_CODEC,
-                (payload, context) -> context.enqueueWork(() -> CLIENT_PAYLOAD_BRIDGE.configSaveResult(payload)));
-        registrar.playToClient(TrsConfigSyncPayload.TYPE, TrsConfigSyncPayload.STREAM_CODEC, NetworkHandler::handleConfigSync);
-        registrar.playToClient(OpenScreenPayload.TYPE, OpenScreenPayload.STREAM_CODEC, NetworkHandler::handleOpenScreen);
-        registrar.playToClient(UpdateCardPayload.TYPE, UpdateCardPayload.STREAM_CODEC, NetworkHandler::handleUpdateCard);
-        registrar.playToClient(CloseScreenPayload.TYPE, CloseScreenPayload.STREAM_CODEC, NetworkHandler::handleCloseScreen);
-        registrar.playToClient(TidalSpinPayload.TYPE, TidalSpinPayload.STREAM_CODEC, NetworkHandler::handleSpinUpdate);
-        registrar.playToClient(OpenConfigScreenPayload.TYPE, OpenConfigScreenPayload.STREAM_CODEC, NetworkHandler::handleOpenConfigScreen);
-        registrar.playToClient(OpenHistoryPayload.TYPE, OpenHistoryPayload.STREAM_CODEC, NetworkHandler::handleOpenHistory);
-        registrar.playToClient(TidalActionResultPayload.TYPE, TidalActionResultPayload.STREAM_CODEC, NetworkHandler::handleActionResult);
-        registrar.playToServer(InteractCardPayload.TYPE, InteractCardPayload.STREAM_CODEC, NetworkHandler::handleInteract);
-        registrar.playToServer(TidalSpinActionPayload.TYPE, TidalSpinActionPayload.STREAM_CODEC, NetworkHandler::handleSpinAction);
-        registrar.playToServer(ConfigEditorActionPayload.TYPE, ConfigEditorActionPayload.STREAM_CODEC, NetworkHandler::handleConfigEditorAction);
-        registrar.playToServer(SaveConfigPoolPayload.TYPE, SaveConfigPoolPayload.STREAM_CODEC, NetworkHandler::handleSaveConfigPool);
-        registrar.playToServer(ConfigFilePayloads.Request.TYPE, ConfigFilePayloads.Request.CODEC, NetworkHandler::handleConfigFile);
-        registrar.playToClient(ConfigFilePayloads.Result.TYPE, ConfigFilePayloads.Result.CODEC,
-                (payload, context) -> context.enqueueWork(() -> CLIENT_PAYLOAD_BRIDGE.configFileResult(payload)));
-        registrar.playToServer(HistoryActionPayload.TYPE, HistoryActionPayload.STREAM_CODEC, NetworkHandler::handleHistoryAction);
+    private static final String PROTOCOL = "trs-forge-1201-2";
+    private static final long UPLOAD_TIMEOUT_NANOS = 8_000_000_000L;
+    private static final Map<UUID, ConfigUpload> configUploads = new HashMap<>();
+
+    private static final class ConfigUpload {
+        final int kind, file, total;
+        final long requestId, deadline;
+        final byte[] bytes;
+        int offset;
+
+        ConfigUpload(ConfigUploadChunk first) {
+            kind = first.kind();
+            file = first.file();
+            total = first.total();
+            requestId = first.requestId();
+            bytes = new byte[total];
+            deadline = System.nanoTime() + UPLOAD_TIMEOUT_NANOS;
+        }
+
+        boolean accepts(ConfigUploadChunk chunk) {
+            return kind == chunk.kind() && file == chunk.file() && requestId == chunk.requestId()
+                    && total == chunk.total() && offset == chunk.offset();
+        }
+
+        boolean expired() { return System.nanoTime() - deadline >= 0; }
+    }
+    private static final SimpleChannel CHANNEL = NetworkRegistry.ChannelBuilder
+            .named(new ResourceLocation("trs", "main"))
+            .networkProtocolVersion(() -> PROTOCOL)
+            .clientAcceptedVersions(PROTOCOL::equals)
+            .serverAcceptedVersions(PROTOCOL::equals)
+            .simpleChannel();
+
+    /** Each registration fixes the wire direction; all handlers run on the game thread. */
+    public static void registerPayloads() {
+        register(0, ConfigPoolSaveResultPayload.class, ConfigPoolSaveResultPayload.STREAM_CODEC, NetworkDirection.PLAY_TO_CLIENT, (payload, context) -> context.enqueueWork(() -> CLIENT_PAYLOAD_BRIDGE.configSaveResult(payload)));
+        register(1, TrsConfigSyncPayload.class, TrsConfigSyncPayload.STREAM_CODEC, NetworkDirection.PLAY_TO_CLIENT, NetworkHandler::handleConfigSync);
+        register(2, OpenScreenPayload.class, OpenScreenPayload.STREAM_CODEC, NetworkDirection.PLAY_TO_CLIENT, NetworkHandler::handleOpenScreen);
+        register(3, UpdateCardPayload.class, UpdateCardPayload.STREAM_CODEC, NetworkDirection.PLAY_TO_CLIENT, NetworkHandler::handleUpdateCard);
+        register(4, CloseScreenPayload.class, CloseScreenPayload.STREAM_CODEC, NetworkDirection.PLAY_TO_CLIENT, NetworkHandler::handleCloseScreen);
+        register(5, TidalSpinPayload.class, TidalSpinPayload.STREAM_CODEC, NetworkDirection.PLAY_TO_CLIENT, NetworkHandler::handleSpinUpdate);
+        register(6, OpenConfigScreenPayload.class, OpenConfigScreenPayload.STREAM_CODEC, NetworkDirection.PLAY_TO_CLIENT, NetworkHandler::handleOpenConfigScreen);
+        register(7, OpenHistoryPayload.class, OpenHistoryPayload.STREAM_CODEC, NetworkDirection.PLAY_TO_CLIENT, NetworkHandler::handleOpenHistory);
+        register(8, TidalActionResultPayload.class, TidalActionResultPayload.STREAM_CODEC, NetworkDirection.PLAY_TO_CLIENT, NetworkHandler::handleActionResult);
+        register(9, InteractCardPayload.class, InteractCardPayload.STREAM_CODEC, NetworkDirection.PLAY_TO_SERVER, NetworkHandler::handleInteract);
+        register(10, TidalSpinActionPayload.class, TidalSpinActionPayload.STREAM_CODEC, NetworkDirection.PLAY_TO_SERVER, NetworkHandler::handleSpinAction);
+        register(11, ConfigEditorActionPayload.class, ConfigEditorActionPayload.STREAM_CODEC, NetworkDirection.PLAY_TO_SERVER, NetworkHandler::handleConfigEditorAction);
+        register(12, SaveConfigPoolPayload.class, SaveConfigPoolPayload.STREAM_CODEC, NetworkDirection.PLAY_TO_SERVER, NetworkHandler::handleSaveConfigPool);
+        register(13, ConfigFilePayloads.Request.class, ConfigFilePayloads.Request.CODEC, NetworkDirection.PLAY_TO_SERVER, NetworkHandler::handleConfigFile);
+        register(14, ConfigFilePayloads.Result.class, ConfigFilePayloads.Result.CODEC, NetworkDirection.PLAY_TO_CLIENT, (payload, context) -> context.enqueueWork(() -> CLIENT_PAYLOAD_BRIDGE.configFileResult(payload)));
+        register(15, HistoryActionPayload.class, HistoryActionPayload.STREAM_CODEC, NetworkDirection.PLAY_TO_SERVER, NetworkHandler::handleHistoryAction);
+        register(16, ConfigUploadChunk.class, ConfigUploadChunk.CODEC, NetworkDirection.PLAY_TO_SERVER, NetworkHandler::handleConfigUpload);
+    }
+
+    private static <T> void register(int id, Class<T> type, PayloadCodec<T> codec, NetworkDirection direction,
+                                     BiConsumer<T, PacketContext> handler) {
+        CHANNEL.messageBuilder(type, id, direction)
+                .encoder(codec::encodeMessage)
+                .decoder(codec::decodeMessage)
+                .consumerMainThread((payload, supplied) -> {
+                    NetworkEvent.Context context = supplied.get();
+                    if (context.getDirection() == direction) {
+                        try {
+                            handler.accept(payload, new PacketContext(context));
+                        } catch (RuntimeException failure) {
+                            LOGGER.error("TRS packet handler failed for {}", type.getSimpleName(), failure);
+                        }
+                    }
+                    context.setPacketHandled(true);
+                })
+                .add();
+    }
+
+    public static void sendToServer(Object packet) {
+        if (packet instanceof ConfigFilePayloads.Request request) {
+            sendConfigUpload(request, ConfigFilePayloads.Request.CODEC,
+                    ConfigUploadChunk.FILE, request.file(), request.requestId());
+        } else if (packet instanceof SaveConfigPoolPayload request) {
+            sendConfigUpload(request, SaveConfigPoolPayload.STREAM_CODEC,
+                    ConfigUploadChunk.POOL, -1, request.requestId());
+        } else {
+            CHANNEL.sendToServer(packet);
+        }
+    }
+
+    private static <T> void sendConfigUpload(T request, PayloadCodec<T> codec, int kind, int file, long requestId) {
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer(1024, ConfigUploadChunk.MAX_TOTAL_BYTES));
+        byte[] bytes;
+        try {
+            codec.encode(buffer, request);
+            if (buffer.readableBytes() <= ConfigUploadChunk.CHUNK_BYTES) {
+                CHANNEL.sendToServer(request);
+                return;
+            }
+            bytes = new byte[buffer.readableBytes()];
+            buffer.readBytes(bytes);
+        } catch (RuntimeException failure) {
+            LOGGER.warn("TRS configuration could not be encoded or exceeds the upload limit", failure);
+            if (kind == ConfigUploadChunk.POOL) {
+                CLIENT_PAYLOAD_BRIDGE.configSaveResult(new ConfigPoolSaveResultPayload(requestId, false,
+                        "screen.trs.config.files.too_large", null));
+            } else {
+                CLIENT_PAYLOAD_BRIDGE.configFileResult(new ConfigFilePayloads.Result(file, requestId,
+                        "", "", "", "screen.trs.config.files.too_large"));
+            }
+            return;
+        } finally {
+            buffer.release();
+        }
+        for (int offset = 0; offset < bytes.length; offset += ConfigUploadChunk.CHUNK_BYTES) {
+            CHANNEL.sendToServer(new ConfigUploadChunk(kind, file, requestId, bytes.length, offset,
+                    Arrays.copyOfRange(bytes, offset, Math.min(bytes.length, offset + ConfigUploadChunk.CHUNK_BYTES))));
+        }
+    }
+
+    private static void rejectUpload(ServerPlayer player, int kind, int file, long requestId, String error) {
+        if (!isConnected(player) || requestId <= 0) return;
+        if (kind == ConfigUploadChunk.POOL) {
+            TidalAdminHandler.sendSaveFailure(player, requestId, error);
+        } else if (kind == ConfigUploadChunk.FILE && EditableConfigFile.byId(file) != null) {
+            sendToPlayer(player, new ConfigFilePayloads.Result(file, requestId, "", "", "", error));
+        }
+    }
+
+    private static void handleConfigUpload(ConfigUploadChunk chunk, PacketContext context) {
+        if (!(context.player() instanceof ServerPlayer player) || !isConnected(player)) return;
+        UUID uuid = player.getUUID();
+        if (!player.hasPermissions(2)) {
+            configUploads.remove(uuid);
+            rejectUpload(player, chunk.kind(), chunk.file(), chunk.requestId(), "screen.trs.config.permission_denied");
+            return;
+        }
+        if (!chunk.validHeader()) {
+            configUploads.remove(uuid);
+            rejectUpload(player, chunk.kind(), chunk.file(), chunk.requestId(), "screen.trs.config.files.failed");
+            return;
+        }
+        ConfigUpload upload = configUploads.get(uuid);
+        if (upload != null && upload.expired()) {
+            configUploads.remove(uuid);
+            rejectUpload(player, upload.kind, upload.file, upload.requestId, "screen.trs.config.files.failed");
+            upload = null;
+        }
+        if (upload == null) {
+            if (chunk.offset() != 0) {
+                rejectUpload(player, chunk.kind(), chunk.file(), chunk.requestId(), "screen.trs.config.files.failed");
+                return;
+            }
+            upload = new ConfigUpload(chunk);
+            configUploads.put(uuid, upload);
+        }
+        if (!upload.accepts(chunk)) {
+            configUploads.remove(uuid);
+            rejectUpload(player, upload.kind, upload.file, upload.requestId, "screen.trs.config.files.failed");
+            if (upload.requestId != chunk.requestId() || upload.kind != chunk.kind() || upload.file != chunk.file()) {
+                rejectUpload(player, chunk.kind(), chunk.file(), chunk.requestId(), "screen.trs.config.files.failed");
+            }
+            return;
+        }
+        System.arraycopy(chunk.data(), 0, upload.bytes, upload.offset, chunk.data().length);
+        upload.offset += chunk.data().length;
+        if (upload.offset != upload.total) return;
+        configUploads.remove(uuid);
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.wrappedBuffer(upload.bytes));
+        try {
+            if (upload.kind == ConfigUploadChunk.FILE) {
+                var request = ConfigFilePayloads.Request.CODEC.decodeMessage(buffer);
+                if (request.file() != upload.file || request.requestId() != upload.requestId) {
+                    throw new IllegalArgumentException("TRS configuration request metadata mismatch");
+                }
+                handleConfigFile(request, context);
+            } else {
+                var request = SaveConfigPoolPayload.STREAM_CODEC.decodeMessage(buffer);
+                if (request.requestId() != upload.requestId) {
+                    throw new IllegalArgumentException("TRS reward pool request metadata mismatch");
+                }
+                handleSaveConfigPool(request, context);
+            }
+        } catch (RuntimeException invalid) {
+            LOGGER.warn("Invalid segmented TRS configuration upload", invalid);
+            rejectUpload(player, upload.kind, upload.file, upload.requestId, "screen.trs.config.files.failed");
+        } finally {
+            buffer.release();
+        }
+    }
+
+    public static void sendToPlayer(ServerPlayer player, Object packet) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+    }
+
+    private record PacketContext(NetworkEvent.Context forge) {
+        Player player() { return forge.getSender(); }
+        CompletableFuture<Void> enqueueWork(Runnable task) { return forge.enqueueWork(task); }
     }
 
     private static ClientPayloadBridge createClientPayloadBridge() {
@@ -97,7 +276,7 @@ public final class NetworkHandler {
         }
     }
 
-    private static void handleOpenScreen(final OpenScreenPayload payload, final IPayloadContext context) {
+    private static void handleOpenScreen(final OpenScreenPayload payload, final PacketContext context) {
         context.enqueueWork(() -> {
             CLIENT_PAYLOAD_BRIDGE.openScreen(payload.cards(), payload.tideValue(), payload.preserveRemaining(),
                     payload.freeObserveUses(), payload.observeDiscountUses(), payload.observeDiscountPercent(), payload.viewToken());
@@ -107,7 +286,7 @@ public final class NetworkHandler {
         });
     }
 
-    private static void handleConfigSync(final TrsConfigSyncPayload payload, final IPayloadContext context) {
+    private static void handleConfigSync(final TrsConfigSyncPayload payload, final PacketContext context) {
         context.enqueueWork(() -> {
             CLIENT_PAYLOAD_BRIDGE.applyConfig(payload);
         }).exceptionally(throwable -> {
@@ -116,7 +295,7 @@ public final class NetworkHandler {
         });
     }
 
-    private static void handleUpdateCard(final UpdateCardPayload payload, final IPayloadContext context) {
+    private static void handleUpdateCard(final UpdateCardPayload payload, final PacketContext context) {
         context.enqueueWork(() -> {
                     CLIENT_PAYLOAD_BRIDGE.updateCard(payload.cardIndex(), payload.card(), payload.tideValue(), payload.preserveRemaining(),
                             payload.freeObserveUses(), payload.observeDiscountUses(), payload.observeDiscountPercent());
@@ -127,35 +306,35 @@ public final class NetworkHandler {
                 });
     }
 
-    private static void handleSpinUpdate(final TidalSpinPayload payload, final IPayloadContext context) {
+    private static void handleSpinUpdate(final TidalSpinPayload payload, final PacketContext context) {
         context.enqueueWork(() -> CLIENT_PAYLOAD_BRIDGE.updateSpin(payload)).exceptionally(throwable -> {
             LOGGER.error("Failed to handle tidal spin payload", throwable);
             return null;
         });
     }
 
-    private static void handleOpenConfigScreen(final OpenConfigScreenPayload payload, final IPayloadContext context) {
+    private static void handleOpenConfigScreen(final OpenConfigScreenPayload payload, final PacketContext context) {
         context.enqueueWork(() -> CLIENT_PAYLOAD_BRIDGE.openConfigEditor(payload)).exceptionally(throwable -> {
             LOGGER.error("Failed to handle config editor payload", throwable);
             return null;
         });
     }
 
-    private static void handleOpenHistory(final OpenHistoryPayload payload, final IPayloadContext context) {
+    private static void handleOpenHistory(final OpenHistoryPayload payload, final PacketContext context) {
         context.enqueueWork(() -> CLIENT_PAYLOAD_BRIDGE.openHistory(payload)).exceptionally(throwable -> {
             LOGGER.error("Failed to handle history payload", throwable);
             return null;
         });
     }
 
-    private static void handleActionResult(final TidalActionResultPayload payload, final IPayloadContext context) {
+    private static void handleActionResult(final TidalActionResultPayload payload, final PacketContext context) {
         context.enqueueWork(() -> CLIENT_PAYLOAD_BRIDGE.showActionResult(payload)).exceptionally(throwable -> {
             LOGGER.error("Failed to handle tidal action result payload", throwable);
             return null;
         });
     }
 
-    private static void handleHistoryAction(final HistoryActionPayload payload, final IPayloadContext context) {
+    private static void handleHistoryAction(final HistoryActionPayload payload, final PacketContext context) {
         Player p = context.player();
         if (!(p instanceof ServerPlayer player) || payload.action() != HistoryActionPayload.OPEN) return;
         context.enqueueWork(() -> { if (isConnected(player)) openHistory(player); }).exceptionally(throwable -> {
@@ -164,7 +343,7 @@ public final class NetworkHandler {
         });
     }
 
-    private static void handleSpinAction(final TidalSpinActionPayload payload, final IPayloadContext context) {
+    private static void handleSpinAction(final TidalSpinActionPayload payload, final PacketContext context) {
         Player p = context.player();
         if (!(p instanceof ServerPlayer player)) {
             return;
@@ -179,7 +358,7 @@ public final class NetworkHandler {
             try {
                 TidalSpinHandler.handleSpinActionRequest(player, payload);
             } finally {
-                PacketDistributor.sendToPlayer(player, new TidalActionResultPayload(payload.cardIndex(), TidalActionResultPayload.ACTION_COMPLETE));
+                NetworkHandler.sendToPlayer(player, new TidalActionResultPayload(payload.cardIndex(), TidalActionResultPayload.ACTION_COMPLETE));
             }
         }).exceptionally(throwable -> {
             LOGGER.error("Failed to handle tidal spin action", throwable);
@@ -187,7 +366,7 @@ public final class NetworkHandler {
         });
     }
 
-    private static void handleConfigEditorAction(final ConfigEditorActionPayload payload, final IPayloadContext context) {
+    private static void handleConfigEditorAction(final ConfigEditorActionPayload payload, final PacketContext context) {
         Player p = context.player();
         if (!(p instanceof ServerPlayer player) || !player.hasPermissions(2)) {
             return;
@@ -200,17 +379,21 @@ public final class NetworkHandler {
         });
     }
 
-    private static void handleConfigFile(ConfigFilePayloads.Request payload, IPayloadContext context) {
-        if (!(context.player() instanceof ServerPlayer player) || !player.hasPermissions(2)) return;
+    private static void handleConfigFile(ConfigFilePayloads.Request payload, PacketContext context) {
+        if (!(context.player() instanceof ServerPlayer player)) return;
         EditableConfigFile file = EditableConfigFile.byId(payload.file());
         if (file == null || payload.requestId() <= 0) return;
         context.enqueueWork(() -> {
-            if (!isConnected(player) || !player.hasPermissions(2)) return;
+            if (!isConnected(player)) return;
+            if (!player.hasPermissions(2)) {
+                sendConfigFileError(player, payload, "screen.trs.config.permission_denied");
+                return;
+            }
             Path directory = FMLPaths.CONFIGDIR.get().resolve("trs");
             try {
                 boolean saving = !payload.revision().isEmpty();
                 var snapshot = saving
-                        ? file.save(directory, payload.revision(), payload.text(), player.registryAccess())
+                        ? file.save(directory, payload.revision(), payload.text(), player.level().registryAccess())
                         : file.read(directory);
                 if (snapshot == null) {
                     sendConfigFileError(player, payload, "screen.trs.config.conflict");
@@ -218,7 +401,7 @@ public final class NetworkHandler {
                     sendConfigFileError(player, payload, "screen.trs.config.files.too_large");
                 } else {
                     if (saving) TidalAdminHandler.syncReloadedConfig(player.server);
-                    PacketDistributor.sendToPlayer(player, new ConfigFilePayloads.Result(payload.file(), payload.requestId(),
+                    NetworkHandler.sendToPlayer(player, new ConfigFilePayloads.Result(payload.file(), payload.requestId(),
                             snapshot.fileName(), snapshot.revision(), snapshot.text(), ""));
                 }
             } catch (Exception invalid) {
@@ -231,11 +414,11 @@ public final class NetworkHandler {
     }
 
     private static void sendConfigFileError(ServerPlayer player, ConfigFilePayloads.Request request, String error) {
-        PacketDistributor.sendToPlayer(player,
+        NetworkHandler.sendToPlayer(player,
                 new ConfigFilePayloads.Result(request.file(), request.requestId(), "", "", "", error));
     }
 
-    private static void handleSaveConfigPool(final SaveConfigPoolPayload payload, final IPayloadContext context) {
+    private static void handleSaveConfigPool(final SaveConfigPoolPayload payload, final PacketContext context) {
         Player p = context.player();
         if (!(p instanceof ServerPlayer player)) return;
         context.enqueueWork(() -> {
@@ -250,7 +433,7 @@ public final class NetworkHandler {
             return null;
         });
     }
-    private static void handleCloseScreen(final CloseScreenPayload payload, final IPayloadContext context) {
+    private static void handleCloseScreen(final CloseScreenPayload payload, final PacketContext context) {
         context.enqueueWork(() -> {
             CLIENT_PAYLOAD_BRIDGE.closeScreen();
         }).exceptionally(throwable -> {
@@ -259,13 +442,13 @@ public final class NetworkHandler {
         });
     }
 
-    private static void handleInteract(final InteractCardPayload payload, final IPayloadContext context) {
+    private static void handleInteract(final InteractCardPayload payload, final PacketContext context) {
         if (!(context.player() instanceof ServerPlayer player) || !isConnected(player)) return;
         try {
             handleInteractRequest(player, payload);
         } finally {
             if (payload.action() != InteractCardPayload.ACTION_CLOSE && isConnected(player)) {
-                PacketDistributor.sendToPlayer(player, new TidalActionResultPayload(payload.cardIndex(), TidalActionResultPayload.ACTION_COMPLETE));
+                NetworkHandler.sendToPlayer(player, new TidalActionResultPayload(payload.cardIndex(), TidalActionResultPayload.ACTION_COMPLETE));
             }
         }
     }
@@ -277,7 +460,7 @@ public final class NetworkHandler {
     }
 
     private static boolean isConnected(ServerPlayer player) {
-        return player.connection != null && player.connection.isAcceptingMessages()
+        return player.connection != null && !player.hasDisconnected()
                 && player.server.getPlayerList().getPlayer(player.getUUID()) == player;
     }
 
@@ -341,7 +524,7 @@ public final class NetworkHandler {
         for (int i = 0; i < accessible; i++) {
             CardData c = data.cards[i];
             c.previewLevel = -1;
-            CompoundTag tag = itemStackToTag(c.revealedItem, player.registryAccess());
+            CompoundTag tag = itemStackToTag(c.revealedItem, player.level().registryAccess());
             list.add(new CardPayload(c.state.ordinal(), c.previewLevel, c.revealedLevel, tag,
                     c.rewardType, c.rewardTarget, c.rewardDuration, c.rewardAmplifier, c.rewardValue,
                     c.revealedCount, c.buyPrice, c.spinResult, c.randomLevel, c.preserved, encodedRedeemCurrency(c)));
@@ -349,7 +532,7 @@ public final class NetworkHandler {
         sendConfigSync(player);
         long viewToken = java.util.concurrent.ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         cardViews.put(player.getUUID(), new CardView(viewToken, 0));
-        PacketDistributor.sendToPlayer(player, new OpenScreenPayload(list, data.tideValue, preserveRemaining(data),
+        NetworkHandler.sendToPlayer(player, new OpenScreenPayload(list, data.tideValue, preserveRemaining(data),
                 data.freeObserveUses, data.observeDiscountUses, data.observeDiscountPercent, viewToken));
         if (data.spinSession != null) {
             data.spinSession.cardIndex = SpinSession.newToken();
@@ -364,16 +547,16 @@ public final class NetworkHandler {
     static void sendCardUpdate(ServerPlayer player, int index, CardData card) {
         PlayerTidalData data = getOrCreateData(player);
         if (!isConnected(player) || !data.isAccessibleCard(index, TrsSetConfig.getTotalCardCount())) return;
-        CompoundTag tag = itemStackToTag(card.revealedItem, player.registryAccess());
+        CompoundTag tag = itemStackToTag(card.revealedItem, player.level().registryAccess());
         CardPayload payload = new CardPayload(card.state.ordinal(), card.previewLevel, card.revealedLevel, tag,
                 card.rewardType, card.rewardTarget, card.rewardDuration, card.rewardAmplifier, card.rewardValue,
                 card.revealedCount, card.buyPrice, card.spinResult, card.randomLevel, card.preserved, encodedRedeemCurrency(card));
-        PacketDistributor.sendToPlayer(player, new UpdateCardPayload(index, payload, data.tideValue, preserveRemaining(data),
+        NetworkHandler.sendToPlayer(player, new UpdateCardPayload(index, payload, data.tideValue, preserveRemaining(data),
                 data.freeObserveUses, data.observeDiscountUses, data.observeDiscountPercent));
     }
 
     static int preserveRemaining(PlayerTidalData data) {
-        return (int) Math.clamp((long) TrsSetConfig.getPreserveLimitPerRefresh() + data.bonusPreserveUses - data.preserveUses, 0L, Integer.MAX_VALUE);
+        return (int) Math.max(0L, Math.min(Integer.MAX_VALUE, (long) TrsSetConfig.getPreserveLimitPerRefresh() + data.bonusPreserveUses - data.preserveUses));
     }
 
 
@@ -402,6 +585,7 @@ public final class NetworkHandler {
     public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         UUID id = player.getUUID();
+        configUploads.remove(id);
         PlayerTidalData data = runtimeData.get(id);
         try {
             if (data != null && data.spinSession != null) TidalSpinHandler.settleSpinSession(player, data.spinSession);
@@ -423,12 +607,14 @@ public final class NetworkHandler {
         StarterCardManager.copyPersistentState(event.getOriginal(), event.getEntity());
         if (event.getEntity() instanceof ServerPlayer replacement) {
             cardViews.remove(replacement.getUUID());
+            configUploads.remove(replacement.getUUID());
             PlayerTidalData cached = runtimeData.get(replacement.getUUID());
             if (cached != null) savePlayerData(replacement, cached);
         }
     }
 
     public static void onServerStopping(ServerStoppingEvent event) {
+        configUploads.clear();
         try {
             for (ServerPlayer player : event.getServer().getPlayerList().getPlayers()) {
                 try {
@@ -454,6 +640,7 @@ public final class NetworkHandler {
     }
 
     public static void onServerStopped(ServerStoppedEvent event) {
+        configUploads.clear();
         runtimeData.clear();
         cardViews.clear();
         sentConfigVersions.clear();
@@ -476,7 +663,7 @@ public final class NetworkHandler {
         PlayerTidalData newData;
         CompoundTag tag = player.getPersistentData().getCompound("trs_tidal");
         if (!tag.isEmpty()) {
-            newData = PlayerTidalData.fromTag(tag, player.registryAccess());
+            newData = PlayerTidalData.fromTag(tag, player.level().registryAccess());
         } else {
             newData = new PlayerTidalData();
         }
@@ -487,7 +674,7 @@ public final class NetworkHandler {
 
     public static void savePlayerData(ServerPlayer player, PlayerTidalData data) {
         CompoundTag tag = new CompoundTag();
-        data.toTag(tag, player.registryAccess());
+        data.toTag(tag, player.level().registryAccess());
         player.getPersistentData().put("trs_tidal", tag);
         runtimeData.put(player.getUUID(), data);
     }
@@ -519,11 +706,11 @@ public final class NetworkHandler {
         List<OpenHistoryPayload.Entry> entries = new ArrayList<>();
         for (PlayerTidalData.RecentResult result : getOrCreateData(player).getRecentResults(TrsSetConfig.getHistoryLimit())) {
             entries.add(new OpenHistoryPayload.Entry(result.action(), result.timestamp(), result.level(),
-                    itemStackToTag(result.primary(), player.registryAccess()), result.primary().getCount(),
-                    itemStackToTag(result.secondary(), player.registryAccess()), result.secondary().getCount(),
+                    itemStackToTag(result.primary(), player.level().registryAccess()), result.primary().getCount(),
+                    itemStackToTag(result.secondary(), player.level().registryAccess()), result.secondary().getCount(),
                     result.detailA(), result.detailB(), result.rewardType()));
         }
-        PacketDistributor.sendToPlayer(player, new OpenHistoryPayload(entries));
+        NetworkHandler.sendToPlayer(player, new OpenHistoryPayload(entries));
     }
 
     static boolean playerHasObservationCard(ServerPlayer player) {
@@ -533,7 +720,7 @@ public final class NetworkHandler {
     static void sendConfigSync(ServerPlayer player) {
         TrsConfigSyncPayload snapshot = TrsConfigSyncPayload.fromServerConfig();
         if (snapshot.revision().equals(sentConfigVersions.get(player.getUUID()))) return;
-        PacketDistributor.sendToPlayer(player, snapshot);
+        NetworkHandler.sendToPlayer(player, snapshot);
         sentConfigVersions.put(player.getUUID(), snapshot.revision());
     }
 
@@ -543,16 +730,21 @@ public final class NetworkHandler {
         }
         ItemStack displayPrototype = stack.copy();
         displayPrototype.setCount(1);
-        Tag saved = displayPrototype.saveOptional(registries);
-        return saved instanceof CompoundTag compound ? compound : new CompoundTag();
+        return displayPrototype.save(new CompoundTag());
     }
 
-    public static void onPlayerTick(PlayerTickEvent.Post event) {
-        if (event.getEntity().level().isClientSide()) {
+    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || event.player.level().isClientSide()) {
             return;
         }
-        if (!(event.getEntity() instanceof ServerPlayer player)) {
+        if (!(event.player instanceof ServerPlayer player)) {
             return;
+        }
+        ConfigUpload upload = configUploads.get(player.getUUID());
+        if (upload != null && (upload.expired() || !player.hasPermissions(2))) {
+            configUploads.remove(player.getUUID());
+            rejectUpload(player, upload.kind, upload.file, upload.requestId, player.hasPermissions(2)
+                    ? "screen.trs.config.files.failed" : "screen.trs.config.permission_denied");
         }
         if (player.serverLevel().getGameTime() % 20L != 0L) {
             return;
@@ -592,7 +784,7 @@ public final class NetworkHandler {
 
     public static void invalidateCardView(ServerPlayer player) {
         if (cardViews.remove(player.getUUID()) != null && isConnected(player)) {
-            PacketDistributor.sendToPlayer(player, new CloseScreenPayload());
+            NetworkHandler.sendToPlayer(player, new CloseScreenPayload());
         }
     }
 

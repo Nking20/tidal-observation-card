@@ -14,7 +14,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ItemLike;
-import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.ArrayList;
 import java.util.List;
 import static com.trs.network.NetworkHandler.getOrCreateData;
@@ -256,9 +255,9 @@ final class TidalSpinHandler {
         }
         int hand = evaluateSpinHand(session);
         ItemStack reward = spinRewardStack(session, hand);
-        ResourceLocation rewardId = reward.isEmpty() ? ResourceLocation.fromNamespaceAndPath("minecraft", "air")
+        ResourceLocation rewardId = reward.isEmpty() ? new ResourceLocation("minecraft", "air")
                 : BuiltInRegistries.ITEM.getKey(reward.getItem());
-        PacketDistributor.sendToPlayer(player, new TidalSpinPayload(session.cardIndex, session.spinMode, getOrCreateData(player).tideValue, session.points, session.moonPhase,
+        NetworkHandler.sendToPlayer(player, new TidalSpinPayload(session.cardIndex, session.spinMode, getOrCreateData(player).tideValue, session.points, session.moonPhase,
                 session.symbols.clone(), session.locked.clone(), session.rollingSlots.clone(), session.orbs.clone(), displayRanges, costs,
                 session.lockActions, hand, rewardId, reward.getCount()));
         clearRollingSlots(session);

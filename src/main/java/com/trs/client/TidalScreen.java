@@ -20,11 +20,10 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.FastColor;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.neoforged.neoforge.network.PacketDistributor;
+import com.trs.network.NetworkHandler;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -92,15 +91,15 @@ public class TidalScreen extends Screen {
     private static final int SPIN_OVERLAY_HEIGHT = 420;
     private static final int MOON_PHASE_COUNT = 8;
     private static final ResourceLocation[] SPIN_SYMBOL_ITEMS = new ResourceLocation[]{
-            ResourceLocation.fromNamespaceAndPath("minecraft", "clock"),
-            ResourceLocation.fromNamespaceAndPath("minecraft", "nether_star"),
-            ResourceLocation.fromNamespaceAndPath("minecraft", "nautilus_shell"),
-            ResourceLocation.fromNamespaceAndPath("minecraft", "trial_key"),
-            ResourceLocation.fromNamespaceAndPath("minecraft", "sea_lantern"),
-            ResourceLocation.fromNamespaceAndPath("minecraft", "tropical_fish"),
-            ResourceLocation.fromNamespaceAndPath("minecraft", "heart_of_the_sea")
+            new ResourceLocation("minecraft", "clock"),
+            new ResourceLocation("minecraft", "nether_star"),
+            new ResourceLocation("minecraft", "nautilus_shell"),
+            new ResourceLocation("minecraft", "prismarine_shard"),
+            new ResourceLocation("minecraft", "sea_lantern"),
+            new ResourceLocation("minecraft", "tropical_fish"),
+            new ResourceLocation("minecraft", "heart_of_the_sea")
     };
-    private static final ResourceLocation MOON_PHASES_TEXTURE = ResourceLocation.fromNamespaceAndPath("minecraft", "textures/environment/moon_phases.png");
+    private static final ResourceLocation MOON_PHASES_TEXTURE = new ResourceLocation("minecraft", "textures/environment/moon_phases.png");
     private static final ResourceLocation PANEL_TEXTURE = texture("gui/tidal_panel");
     private static final ResourceLocation CARD_IDLE_TEXTURE = texture("gui/card_idle");
     private static final ResourceLocation CARD_PREVIEW_TEXTURE = texture("gui/card_preview");
@@ -223,7 +222,7 @@ public class TidalScreen extends Screen {
     public void removed() {
         TidalSpinPayload spin = TidalClientData.getSpin();
         if (spin != null) {
-            PacketDistributor.sendToServer(new TidalSpinActionPayload(spin.cardIndex(), TidalSpinActionPayload.ACTION_SETTLE, 0));
+            NetworkHandler.sendToServer(new TidalSpinActionPayload(spin.cardIndex(), TidalSpinActionPayload.ACTION_SETTLE, 0));
             TidalClientData.clearSpin();
         }
         if (!preserveStateOnNextInit) closeCardView();
@@ -232,15 +231,12 @@ public class TidalScreen extends Screen {
 
     void closeCardView() {
         if (viewToken != 0 && viewToken == TidalClientData.getViewToken() && Minecraft.getInstance().getConnection() != null) {
-            PacketDistributor.sendToServer(new InteractCardPayload(-1, InteractCardPayload.ACTION_CLOSE, 0,
+            NetworkHandler.sendToServer(new InteractCardPayload(-1, InteractCardPayload.ACTION_CLOSE, 0,
                     viewToken, TidalClientData.nextRequestId()));
             TidalClientData.setViewToken(0);
         }
     }
 
-    @Override
-    protected void renderBlurredBackground(float partialTick) {
-    }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
@@ -253,8 +249,8 @@ public class TidalScreen extends Screen {
         this.hoveredCardIndex = getCardIndex(this.lastMouseX, this.lastMouseY);
         this.hoveredItemCardIndex = getItemHoverCardIndex(this.lastMouseX, this.lastMouseY);
         long now = Util.getMillis();
-        long elapsed = Math.clamp(now - motionFrame, 0L, 50L);
-        motionStep = Math.clamp((now - motionFrame) / 95.0F, 0.0F, 0.5F);
+        long elapsed = Math.max(0L, Math.min(50L, now - motionFrame));
+        motionStep = net.minecraft.util.Mth.clamp((now - motionFrame) / 95.0F, 0.0F, 0.5F);
         spinMotionBlend = (float) -Math.expm1(-elapsed / 48.0);
         motionFrame = now;
         microAnimations = TrsSetConfig.getFeedback().microAnimations();
@@ -606,7 +602,7 @@ public class TidalScreen extends Screen {
         return System.currentTimeMillis() < actionPendingUntilMs;
     }
 
-    private void sendPendingAction(net.minecraft.network.protocol.common.custom.CustomPacketPayload payload) {
+    private void sendPendingAction(Object payload) {
         if (isActionPending()) {
             return;
         }
@@ -617,7 +613,7 @@ public class TidalScreen extends Screen {
             payload = new InteractCardPayload(card.cardIndex(), card.action(), card.level(), viewToken,
                     TidalClientData.nextRequestId());
         }
-        PacketDistributor.sendToServer(payload);
+        NetworkHandler.sendToServer(payload);
     }
 
     public void startObservationDraw(int index, OpenScreenPayload.CardPayload revealCard) {
@@ -891,9 +887,9 @@ public class TidalScreen extends Screen {
             boolean symbolHovered = interactWithSpin && isMouseOver(spinMouseX, spinMouseY, sx, slotY, slotW, slotH);
             spinSlotHover[i] = smoothSpinFeedback(spinSlotHover[i], symbolHovered || lockHovered);
             spinLockBlend[i] = smoothSpinFeedback(spinLockBlend[i], locked);
-            int fill = FastColor.ARGB32.lerp(spinLockBlend[i], 0xFF171A22, 0xFF2B2315);
-            int border = FastColor.ARGB32.lerp(spinLockBlend[i], 0xFF4B4F5C, 0xFFE8D39A);
-            border = FastColor.ARGB32.lerp(spinSlotHover[i] * 0.40F, border, 0xFFE8D39A);
+            int fill = lerpArgb(spinLockBlend[i], 0xFF171A22, 0xFF2B2315);
+            int border = lerpArgb(spinLockBlend[i], 0xFF4B4F5C, 0xFFE8D39A);
+            border = lerpArgb(spinSlotHover[i] * 0.40F, border, 0xFFE8D39A);
             graphics.fill(sx, slotY, sx + slotW, slotY + slotH, fill);
             drawOutline(graphics, sx, slotY, slotW, slotH, border);
             float reelProgress = Math.min(1.0F, spinProgress / (1.0F - (lastRollingSlot - i) * 0.06F));
@@ -999,9 +995,9 @@ public class TidalScreen extends Screen {
             orbPress[i] = smoothSpinFeedback(orbPress[i], hovered && i == pressedSector && !disabled
                     && !isSpinAnimationActive() && !isActionPending());
             float highlight = mirrorSelecting ? 1.0F : orbHover[i];
-            color = FastColor.ARGB32.lerp(highlight * 0.26F, color, 0xFFE5F2F1);
-            color = FastColor.ARGB32.lerp(orbPress[i] * 0.22F, color, 0xFF121820);
-            int edge = FastColor.ARGB32.lerp(highlight, 0xFF151820, 0xFFE8D39A);
+            color = lerpArgb(highlight * 0.26F, color, 0xFFE5F2F1);
+            color = lerpArgb(orbPress[i] * 0.22F, color, 0xFF121820);
+            int edge = lerpArgb(highlight, 0xFF151820, 0xFFE8D39A);
             int labelX = centerX + switch (i) {
                 case 1 -> labelRadius;
                 case 3 -> -labelRadius;
@@ -1274,7 +1270,7 @@ public class TidalScreen extends Screen {
     private float advanceSpinAnimation() {
         if (spinAnimFrom == null) return 1.0F;
         long now = System.currentTimeMillis();
-        float progress = Math.clamp((now - spinAnimStartMs) / (float) spinAnimationDurationMs, 0.0F, 1.0F);
+        float progress = net.minecraft.util.Mth.clamp((now - spinAnimStartMs) / (float) spinAnimationDurationMs, 0.0F, 1.0F);
         if (progress >= 1.0F) {
             finishSpinAnimation();
             TidalUiSounds.play("minecraft:block.copper_bulb.turn_off", 0.24F, 1.10F);
@@ -2077,7 +2073,7 @@ public class TidalScreen extends Screen {
         int[] historyRect = getHistoryButtonRect();
         if (isMouseOver(screenMouseX, screenMouseY, historyRect[0], historyRect[1], historyRect[2], historyRect[3])
                 && isMouseOver(activatingPress.x(), activatingPress.y(), historyRect[0], historyRect[1], historyRect[2], historyRect[3])) {
-            PacketDistributor.sendToServer(new HistoryActionPayload(HistoryActionPayload.OPEN));
+            NetworkHandler.sendToServer(new HistoryActionPayload(HistoryActionPayload.OPEN));
             TidalUiSounds.play("minecraft:item.book.page_turn", 0.65F, 1.0F);
             return true;
         }
@@ -2629,7 +2625,7 @@ public class TidalScreen extends Screen {
     }
 
     private static ResourceLocation texture(String path) {
-        return ResourceLocation.fromNamespaceAndPath("trs", "textures/" + path + ".png");
+        return new ResourceLocation("trs", "textures/" + path + ".png");
     }
 
     private void blitTexture(GuiGraphics graphics, ResourceLocation texture, int x, int y, int width, int height, int textureWidth, int textureHeight) {
@@ -2816,6 +2812,16 @@ public class TidalScreen extends Screen {
 
     private String moonPhaseName(int phase) {
         return tr("screen.trs.spin.moon_phase." + Math.floorMod(phase, MOON_PHASE_COUNT));
+    }
+
+    private static int lerpArgb(float delta, int from, int to) {
+        int result = 0;
+        for (int offset = 0; offset < 32; offset += 8) {
+            int a = (from >>> offset) & 255;
+            int b = (to >>> offset) & 255;
+            result |= (a + (int) ((b - a) * delta)) << offset;
+        }
+        return result;
     }
 
     private long getFlipDurationMs() {

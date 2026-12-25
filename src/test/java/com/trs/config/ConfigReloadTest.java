@@ -81,7 +81,7 @@ class ConfigReloadTest {
             TidalPoolsConfig.reload(file);
             TidalPoolsConfig.replaceRewardPool(file, 1, List.of(reward), null);
             TidalPoolsConfig.reload(file);
-            assertEquals("minecraft:diamond", TidalPoolsConfig.getEditableRewardPool(1).getFirst().selectorValue());
+            assertEquals("minecraft:diamond", TidalPoolsConfig.getEditableRewardPool(1).get(0).selectorValue());
             assertEquals(1, readStrict(file).getAsJsonArray("pool1").size());
         }
     }

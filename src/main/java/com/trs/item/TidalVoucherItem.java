@@ -40,7 +40,7 @@ public class TidalVoucherItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, Level level, List<Component> tooltip, TooltipFlag flag) {
         if (voucherType == VoucherType.SPIN) {
             tooltip.add(Component.translatable("tooltip.trs.spin_voucher.legacy").withStyle(ChatFormatting.GRAY));
         }

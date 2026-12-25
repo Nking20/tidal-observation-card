@@ -38,10 +38,10 @@ final class EditorScrollbar {
     int drag(double mouseY, int max) {
         if (max <= 0) return 0;
         int travel = height - 2 - thumbHeight(max);
-        return Math.clamp((int) Math.round((mouseY - y - 1 - grabOffset) * max / travel), 0, max);
+        return net.minecraft.util.Mth.clamp((int) Math.round((mouseY - y - 1 - grabOffset) * max / travel), 0, max);
     }
 
-    int thumbHeight(int max) { return Math.clamp((height - 2) * rows / (rows + max), 8, height - 3); }
+    int thumbHeight(int max) { return net.minecraft.util.Mth.clamp((height - 2) * rows / (rows + max), 8, height - 3); }
     int thumbTop(int offset, int max) {
         if (max <= 0) return y + 1;
         return y + 1 + (height - 2 - thumbHeight(max)) * offset / max;

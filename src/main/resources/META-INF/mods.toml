@@ -1,6 +1,6 @@
 modLoader="javafml"
 loaderVersion="${loader_version_range}"
-license="All Rights Reserved"
+license="${mod_license}"
 
 [[mods]]
 modId="${mod_id}"
@@ -9,32 +9,31 @@ displayName="${mod_name}"
 authors="${mod_authors}"
 description='''${mod_description}'''
 logoFile="logo.png"
-logoBlur=false
 
 [[dependencies.${mod_id}]]
 modId="minecraft"
-type="required"
+mandatory=true
 versionRange="${minecraft_version_range}"
 ordering="NONE"
 side="BOTH"
 
 [[dependencies.${mod_id}]]
-modId="neoforge"
-type="required"
-versionRange="${neo_version_range}"
+modId="forge"
+mandatory=true
+versionRange="${forge_version_range}"
 ordering="NONE"
 side="BOTH"
 
 [[dependencies.${mod_id}]]
 modId="ae2"
-type="optional"
-versionRange="[19.2.20,20)"
+mandatory=false
+versionRange="[15.4.12,16)"
 ordering="AFTER"
 side="BOTH"
 
 [[dependencies.${mod_id}]]
 modId="refinedstorage"
-type="optional"
-versionRange="[2.0.9,3)"
+mandatory=false
+versionRange="[1.12.4,1.13)"
 ordering="AFTER"
 side="BOTH"

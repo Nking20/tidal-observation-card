@@ -10,13 +10,14 @@ import com.trs.data.TidalAnalytics;
 import com.trs.network.NetworkHandler;
 import com.trs.registry.ModCreativeTabs;
 import com.trs.registry.ModItems;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.InterModComms;
-import net.neoforged.fml.event.lifecycle.InterModProcessEvent;
-import net.neoforged.fml.loading.FMLEnvironment;
-import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforge.common.NeoForge;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.InterModComms;
+import net.minecraftforge.fml.event.lifecycle.InterModProcessEvent;
+import net.minecraftforge.fml.loading.FMLEnvironment;
+import net.minecraftforge.fml.loading.FMLPaths;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -29,22 +30,23 @@ import java.nio.file.Path;
 public class TRSMod {
     public static final String MODID = "trs";
 
-    public TRSMod(IEventBus bus) {
+    public TRSMod() {
+        IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
         TidalCurrencyApi.bootstrap();
         ModItems.register(bus);
         ModCreativeTabs.register(bus);
-        bus.addListener(NetworkHandler::registerPayloads);
+        NetworkHandler.registerPayloads();
         bus.addListener(this::processInterModComms);
         registerClientHooks(bus);
-        NeoForge.EVENT_BUS.addListener(NetworkHandler::onPlayerTick);
-        NeoForge.EVENT_BUS.addListener(NetworkHandler::onPlayerLoggedIn);
-        NeoForge.EVENT_BUS.addListener(NetworkHandler::onPlayerLoggedOut);
-        NeoForge.EVENT_BUS.addListener(NetworkHandler::onPlayerClone);
-        NeoForge.EVENT_BUS.addListener(NetworkHandler::onServerStopping);
-        NeoForge.EVENT_BUS.addListener(NetworkHandler::onServerStarting);
-        NeoForge.EVENT_BUS.addListener(NetworkHandler::onServerStopped);
-        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.TagsUpdatedEvent event) -> TidalPoolsConfig.invalidateCaches());
-        NeoForge.EVENT_BUS.addListener(NetworkHandler::onRegisterCommands);
+        MinecraftForge.EVENT_BUS.addListener(NetworkHandler::onPlayerTick);
+        MinecraftForge.EVENT_BUS.addListener(NetworkHandler::onPlayerLoggedIn);
+        MinecraftForge.EVENT_BUS.addListener(NetworkHandler::onPlayerLoggedOut);
+        MinecraftForge.EVENT_BUS.addListener(NetworkHandler::onPlayerClone);
+        MinecraftForge.EVENT_BUS.addListener(NetworkHandler::onServerStopping);
+        MinecraftForge.EVENT_BUS.addListener(NetworkHandler::onServerStarting);
+        MinecraftForge.EVENT_BUS.addListener(NetworkHandler::onServerStopped);
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.TagsUpdatedEvent event) -> TidalPoolsConfig.invalidateCaches());
+        MinecraftForge.EVENT_BUS.addListener(NetworkHandler::onRegisterCommands);
 
         Path configDir = FMLPaths.CONFIGDIR.get().resolve(MODID);
         try {

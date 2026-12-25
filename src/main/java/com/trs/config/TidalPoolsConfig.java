@@ -9,7 +9,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
-import com.mojang.serialization.JsonOps;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -100,7 +99,6 @@ public final class TidalPoolsConfig {
 
         private List<Item> candidates(HolderLookup.Provider registries) {
             List<Item> items = candidates();
-            if (registries == null) return items;
             return validCandidates.computeIfAbsent(registries, key ->
                     items.stream().filter(item -> !prototype(item, key).isEmpty()).toList());
         }
@@ -350,7 +348,7 @@ public final class TidalPoolsConfig {
                 }
                 replacement.add(replacementEntry);
             }
-            while (!original.isEmpty()) {
+            while (original.size() != 0) {
                 original.remove(original.size() - 1);
             }
             replacement.forEach(original::add);
@@ -563,7 +561,7 @@ public final class TidalPoolsConfig {
                 throw new IllegalStateException("Missing or non-array " + poolKey);
             }
             JsonArray poolArray = root.getAsJsonArray(poolKey);
-            if (poolArray.isEmpty()) {
+            if (poolArray.size() == 0) {
                 throw new IllegalStateException(poolKey + " cannot be empty");
             }
             List<RewardEntry> rewards = new ArrayList<>();
@@ -834,32 +832,7 @@ public final class TidalPoolsConfig {
     }
 
     private static boolean applyComponents(ItemStack stack, String componentsJson, String customDataJson, HolderLookup.Provider registries) {
-        if (registries == null || stack.isEmpty()) {
-            return true;
-        }
-        boolean hasComponents = componentsJson != null && !componentsJson.isEmpty();
-        boolean hasCustomData = customDataJson != null && !customDataJson.isEmpty();
-        if (!hasComponents && !hasCustomData) {
-            return true;
-        }
-        JsonObject stackJson = new JsonObject();
-        stackJson.addProperty("id", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
-        stackJson.addProperty("count", 1);
-        JsonObject components = hasComponents
-                ? JsonParser.parseString(componentsJson).getAsJsonObject()
-                : new JsonObject();
-        if (hasCustomData) {
-            components.add("minecraft:custom_data", JsonParser.parseString(customDataJson));
-        }
-        stackJson.add("components", components);
-        var result = ItemStack.STRICT_CODEC
-                .parse(registries.createSerializationContext(JsonOps.INSTANCE), stackJson);
-        result.error().ifPresent(error -> LOGGER.warn("Invalid tidal reward components for {}: {}",
-                stackJson.get("id").getAsString(), error.message()));
-        ItemStack parsed = result.result().orElse(ItemStack.EMPTY);
-        if (parsed.isEmpty()) return false;
-        stack.applyComponents(parsed.getComponentsPatch());
-        return true;
+        return LegacyItemData.apply(stack, componentsJson, customDataJson);
     }
 
     public static RewardResult rollReward(int level, Random random) {

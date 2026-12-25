@@ -42,6 +42,7 @@ public final class RewardDelivery {
             ItemStack existing = inventory.getItem(slot);
             int max = Math.min(inventory.getMaxStackSize(), remaining.getMaxStackSize());
             int count = Math.min(remaining.getCount(), max - existing.getCount());
+            if (count <= 0) break;
             if (existing.isEmpty()) inventory.setItem(slot, remaining.split(count));
             else {
                 existing.grow(count);

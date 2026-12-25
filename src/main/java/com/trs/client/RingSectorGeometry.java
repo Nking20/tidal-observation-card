@@ -10,10 +10,16 @@ public final class RingSectorGeometry {
     private RingSectorGeometry() {}
 
     public static List<Span> spans(int inner, int outer, int sector) {
-        if (inner < 0 || outer < inner || outer > 256 || sector < 0 || sector > 3) {
+        return spans(inner, outer, sector, 0);
+    }
+
+    /** A real diagonal seam between carved jade segments. The ungapped overload
+     *  remains the logical ring mask for hit testing. */
+    public static List<Span> spans(int inner, int outer, int sector, int gap) {
+        if (inner < 0 || outer < inner || outer > 256 || sector < 0 || sector > 3 || gap < 0 || gap > outer) {
             throw new IllegalArgumentException("Invalid ring geometry");
         }
-        return CACHE.computeIfAbsent(new Key(inner, outer, sector), RingSectorGeometry::build);
+        return CACHE.computeIfAbsent(new Key(inner, outer, sector, gap), RingSectorGeometry::build);
     }
 
     public static int sectorAt(double x, double y) {
@@ -29,7 +35,8 @@ public final class RingSectorGeometry {
             for (int x = -key.outer; x <= key.outer + 1; x++) {
                 int distance = x * x + y * y;
                 boolean inside = x <= key.outer && distance >= key.inner * key.inner
-                        && distance <= key.outer * key.outer && sectorAt(x, y) == key.sector;
+                        && distance <= key.outer * key.outer && sectorAt(x, y) == key.sector
+                        && (key.gap == 0 || Math.abs(Math.abs(x) - Math.abs(y)) >= key.gap * Math.sqrt(2.0));
                 if (inside && start == Integer.MIN_VALUE) start = x;
                 if (!inside && start != Integer.MIN_VALUE) {
                     spans.add(new Span(start, y, x - start));
@@ -40,6 +47,6 @@ public final class RingSectorGeometry {
         return List.copyOf(spans);
     }
 
-    private record Key(int inner, int outer, int sector) {}
+    private record Key(int inner, int outer, int sector, int gap) {}
     public record Span(int x, int y, int width) {}
 }

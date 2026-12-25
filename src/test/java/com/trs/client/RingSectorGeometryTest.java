@@ -45,5 +45,33 @@ class RingSectorGeometryTest {
         assertThrows(IllegalArgumentException.class, () -> RingSectorGeometry.spans(1, 257, 0));
     }
 
+    @Test
+    void carvedJadePetalsHaveEvenGapsAndNoOverlappingPixels() {
+        int inner = 34;
+        int outer = 84;
+        int gap = 3;
+        Map<Long, Integer> coverage = new HashMap<>();
+        int expectedArea = -1;
+        for (int sector = 0; sector < 4; sector++) {
+            List<RingSectorGeometry.Span> spans = RingSectorGeometry.spans(inner, outer, sector, gap);
+            assertSame(spans, RingSectorGeometry.spans(inner, outer, sector, gap));
+            int area = 0;
+            for (RingSectorGeometry.Span span : spans) {
+                for (int x = span.x(); x < span.x() + span.width(); x++) {
+                    int y = span.y();
+                    assertEquals(sector, RingSectorGeometry.sectorAt(x, y));
+                    assertTrue(Math.abs(Math.abs(x) - Math.abs(y)) >= gap * Math.sqrt(2));
+                    assertNull(coverage.put(key(x, y), sector));
+                    area++;
+                }
+            }
+            if (expectedArea == -1) expectedArea = area;
+            assertEquals(expectedArea, area);
+        }
+        assertTrue(expectedArea > 4000);
+        assertFalse(coverage.containsKey(key(42, 42)));
+        assertFalse(coverage.containsKey(key(-42, -42)));
+    }
+
     private static long key(int x, int y) { return ((long) x << 32) | (y & 0xffffffffL); }
 }
